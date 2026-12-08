@@ -28,6 +28,8 @@ config_pif_props=0
 config_rom_props=0
 config_clean_build_identity=0
 config_old_debug_ramdisk_time=0
+config_hide_gapps=0
+config_hide_vector_injection=1
 config_saturation=0
 config_shrink_buffer_size=0
 config_brene_logs=0
@@ -50,6 +52,7 @@ config_hide_ksu_directories=0
 config_hide_third_party_apps=0
 config_spoof_cmdline_or_bootconfig=0
 config_disable_child_process_restrictions=0
+config_hide_all_apps_with_uid_10000_and_above=0
 
 config_spoof_verified_boot_hash=''
 config_custom_uname_kernel_release='default'
