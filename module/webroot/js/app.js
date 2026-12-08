@@ -75,7 +75,7 @@ const STR = {
     'page.scan': 'Trace check', 'page.scand': 'Which root traces are covered',
     'scan.note': 'Properties are read live. File redirects target apps only, so they are shown as covered when their option is on, not read back here.',
     'scan.run': 'Re-check', 'scan.fix': 'Fix', 'scan.hidden': 'Covered', 'scan.exposed': 'Exposed', 'scan.clean': 'Clean', 'scan.cant': 'Kernel-level', 'scan.coveredn': '%a/%b covered',
-    'page.listsnote': 'One path per line, starting with /. Lines starting with # are comments.',
+    'page.listsnote': 'One entry per line; paths start with /. Lines starting with # are comments.',
     'page.logs': 'Logs', 'page.logsd': 'What happened at the last boot',
     'page.backup': 'Backup & reset', 'page.backupd': 'Save, restore or reset your settings',
     'f.sus_path': 'Hide paths', 'f.sus_mount': 'Hide mounts', 'f.sus_map': 'Hide maps', 'f.sus_kstat': 'Spoof file stats', 'f.spoof_uname': 'Spoof uname',
@@ -83,7 +83,10 @@ const STR = {
     'f.spoof_cmdline': 'Spoof cmdline', 'f.enable_log': 'Kernel log',
     'text.save': 'Save', 'text.invalid': 'Invalid value',
     'list.save': 'Save', 'list.saved': 'List saved. Reboot to apply.', 'list.bad': 'Line %s must start with /', 'list.badredirect': 'Line %s must be: path  new-path  scope (0-4)',
-    'list.count': '%s paths',
+    'list.count': '%s paths', 'list.countpkg': '%s apps', 'list.countname': '%s names',
+    'list.badpkg': 'Line %s must be a package name, like com.example.app', 'list.badname': 'Line %s must be a name or pattern, without /',
+    'list.applied': 'Saved and applied.',
+    'list.confirmdel': 'Delete these folders?', 'list.confirmdeld': 'From now on, the Android/data, media and obb folders of every package in this list are deleted with everything in them. This cannot be undone.',
     'logs.actions': 'Hidden paths & spoofed values', 'logs.stages': 'Boot stages', 'logs.empty': 'Empty',
     'logs.off': 'Detailed logs are off, so only boot stages are recorded. Turn them on in Settings.',
     'logs.copy': 'Copy', 'logs.clear': 'Clear', 'logs.copied': 'Copied', 'logs.cleared': 'Cleared',
@@ -169,7 +172,7 @@ const STR = {
     'page.scan': 'فحص الآثار', 'page.scand': 'وش الآثار المغطّاة',
     'scan.note': 'الخصائص تُقرأ مباشرة. تحويلات الملفات للتطبيقات فقط، فتُعرض «مغطّى» إذا خيارها مفعّل، ما تُقرأ من هنا.',
     'scan.run': 'إعادة الفحص', 'scan.fix': 'إصلاح', 'scan.hidden': 'مغطّى', 'scan.exposed': 'ظاهر', 'scan.clean': 'نظيف', 'scan.cant': 'مستوى النواة', 'scan.coveredn': '%a/%b مغطّى',
-    'page.listsnote': 'مسار واحد في كل سطر، ويبدأ بـ/. السطر اللي يبدأ بـ# ملاحظة.',
+    'page.listsnote': 'عنصر واحد في كل سطر؛ المسار يبدأ بـ/. السطر اللي يبدأ بـ# ملاحظة.',
     'page.logs': 'السجلات', 'page.logsd': 'وش صار في آخر إقلاع',
     'page.backup': 'النسخ والاستعادة', 'page.backupd': 'احفظ إعداداتك أو استرجعها أو صفّرها',
     'f.sus_path': 'إخفاء المسارات', 'f.sus_mount': 'إخفاء التركيبات', 'f.sus_map': 'إخفاء الخرائط', 'f.sus_kstat': 'تزييف بيانات الملفات', 'f.spoof_uname': 'تزييف uname',
@@ -177,7 +180,10 @@ const STR = {
     'f.spoof_cmdline': 'تزييف cmdline', 'f.enable_log': 'سجل النواة',
     'text.save': 'حفظ', 'text.invalid': 'قيمة غير صحيحة',
     'list.save': 'حفظ', 'list.saved': 'تم حفظ القائمة. أعد التشغيل للتطبيق.', 'list.bad': 'السطر %s لازم يبدأ بـ/', 'list.badredirect': 'السطر %s لازم يكون: مسار  مسار-بديل  نطاق (0-4)',
-    'list.count': '%s مسار',
+    'list.count': '%s مسار', 'list.countpkg': '%s تطبيق', 'list.countname': '%s اسم',
+    'list.badpkg': 'السطر %s لازم يكون اسم حزمة، مثل com.example.app', 'list.badname': 'السطر %s لازم يكون اسم أو نمط، بدون /',
+    'list.applied': 'تم الحفظ والتطبيق.',
+    'list.confirmdel': 'تحذف هالمجلدات؟', 'list.confirmdeld': 'من الحين، مجلدات Android/data و media و obb لكل حزمة في القائمة تنحذف مع كل اللي فيها. ما يمديك ترجعها.',
     'logs.actions': 'المسارات المخفية والقيم المزيّفة', 'logs.stages': 'مراحل الإقلاع', 'logs.empty': 'فاضي',
     'logs.off': 'السجلات المفصّلة مطفية، فينسجل بس مراحل الإقلاع. فعّلها من الإعدادات.',
     'logs.copy': 'نسخ', 'logs.clear': 'مسح', 'logs.copied': 'تم النسخ', 'logs.cleared': 'تم المسح',
@@ -246,8 +252,20 @@ const b64 = (s) => btoa(unescape(encodeURIComponent(s)))
 // these format characters, so without this a line that looks like "/path" fails the "/"
 // check and would be written with a stray byte the kernel cannot match.
 const cleanLine = (s) => s.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim()
-// A redirect line is "<path> <new path> <scope 0-4>"; other lists take one path per line
-const listLineOk = (kind, s) => (kind === 'redirect' ? /^\/\S+\s+\/\S+\s+[0-4]$/.test(s) : s.startsWith('/'))
+// A redirect line is "<path> <new path> <scope 0-4>"; 'pkg' lists take a package name,
+// 'name' lists a file/folder name or shell pattern (no /); other lists one path per line
+const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/
+const listLineOk = (kind, s) => {
+  if (kind === 'redirect') return /^\/\S+\s+\/\S+\s+[0-4]$/.test(s)
+  if (kind === 'pkg') return PKG_RE.test(s)
+  if (kind === 'name') return /^[^/\u0000-\u001f\u007f]+$/.test(s)
+  return s.startsWith('/')
+}
+const BAD_KEY = { redirect: 'list.badredirect', pkg: 'list.badpkg', name: 'list.badname' }
+// Line counts read "3 paths", "3 apps" or "3 names" depending on the list
+const countText = (l, n) => t(l.kind === 'pkg' ? 'list.countpkg' : l.kind === 'name' ? 'list.countname' : 'list.count').replace('%s', n)
+// Lists of paths the module hides; the package and name lists are settings, not hidden paths
+const isPathList = (l) => l.kind !== 'pkg' && l.kind !== 'name'
 
 /* ---------- config ---------- */
 let cfg = {}
@@ -364,6 +382,8 @@ function toolCard(ic, title, sub, { href, id, cls } = {}) {
 const LIST_ICON = {
   'custom_sus_path.txt': 'paths', 'custom_sus_path_loop.txt': 'paths', 'custom_sus_map.txt': 'eye',
   'custom_kernel_umount.txt': 'kernel', 'custom_open_redirect.txt': 'next', 'custom_sus_kstat.txt': 'info',
+  'custom_sus_path_uid_filter.txt': 'eye', 'hide_non_standard_sdcard_paths_exceptions.txt': 'paths',
+  'hide_data_local_tmp_exceptions.txt': 'paths', 'remove_sus_dir_sdcard_android_data_media_obb.txt': 'trash',
 }
 
 async function renderHome() {
@@ -384,7 +404,7 @@ async function renderHome() {
       c.split('\n').filter((s) => s.trim() && !s.trim().startsWith('#')).length)),
   ])
   const enforcing = /enforc/i.test(selinux)
-  const hiddenPaths = listCounts.reduce((a, b) => a + b, 0)
+  const hiddenPaths = listCounts.reduce((a, b, i) => a + (isPathList(LISTS[i]) ? b : 0), 0)
   const protPages = visiblePages().filter((p) => p.id !== 'display')
   const protectionsOn = protPages.reduce((s, p) => s + toggles(p).filter((i) => isOn(i.key)).length, 0)
 
@@ -440,7 +460,7 @@ async function renderHome() {
         const [lt] = L(l)
         return `<div class="lrow"><div class="lrow_ic">${icon(LIST_ICON[l.file] || 'lists')}</div>` +
           `<div class="lrow_body"><div class="lrow_t">${esc(lt)}</div><div class="lrow_f mono">${l.file}</div></div>` +
-          `<span class="lrow_n">${esc(t('list.count').replace('%s', n))}</span></div>`
+          `<span class="lrow_n">${esc(countText(l, n))}</span></div>`
       }).join('') + `</a>`
     : `<a class="card lists_empty" href="#hiding/lists"><span>${esc(t('page.listsd'))}</span></a>`
 
@@ -618,11 +638,12 @@ async function renderListsPage() {
     `<div class="page_head"><div class="page_ic">${icon('lists')}</div><div class="page_d">${esc(t('page.listsd'))}</div></div>` +
     `<div class="note top">${esc(t('page.listsnote'))}</div>` +
     LISTS.map((l, i) => {
-      const [title, desc, hint] = L(l)
+      const [title, desc, hint, warn] = L(l)
       const n = contents[i].split('\n').filter((s) => s.trim() && !s.trim().startsWith('#')).length
       return `<div class="card pad"><div class="list_head"><div><div class="row_title">${esc(title)}</div><div class="row_sub">${esc(desc)}</div>` +
-        `${hint ? `<div class="row_sub" style="white-space:pre-line;margin-top:6px">${esc(hint)}</div>` : ''}</div>` +
-        `<span class="chip" data-count="${i}">${t('list.count').replace('%s', n)}</span></div>` +
+        `${hint ? `<div class="row_sub" style="white-space:pre-line;margin-top:6px">${esc(hint)}</div>` : ''}` +
+        `${warn ? `<div class="row_warn">${esc(warn)}</div>` : ''}</div>` +
+        `<span class="chip" data-count="${i}">${esc(countText(l, n))}</span></div>` +
         `<textarea class="area" dir="ltr" spellcheck="false" autocomplete="off" aria-label="${esc(title)}" data-list="${i}" placeholder="${esc(l.placeholder || '/data/adb/example')}">${esc(contents[i])}</textarea>` +
         `<div class="btn_row"><span class="mono faint">${l.file}</span><button type="button" class="btn small" data-savelist="${i}">${t('list.save')}</button></div></div>`
     }).join('')
@@ -630,16 +651,30 @@ async function renderListsPage() {
     const i = Number(btn.getAttribute('data-savelist'))
     const area = body.querySelector(`[data-list="${i}"]`)
     const lines = area.value.replace(/\r/g, '').split('\n')
-    const ok = (s) => listLineOk(LISTS[i].kind, cleanLine(s))
+    const l = LISTS[i]
+    const ok = (s) => listLineOk(l.kind, cleanLine(s))
     const bad = lines.findIndex((s) => cleanLine(s) && !cleanLine(s).startsWith('#') && !ok(s))
-    if (bad >= 0) { area.classList.add('bad'); toast(t(LISTS[i].kind === 'redirect' ? 'list.badredirect' : 'list.bad').replace('%s', bad + 1)); return }
+    if (bad >= 0) { area.classList.add('bad'); toast(t(BAD_KEY[l.kind] || 'list.bad').replace('%s', bad + 1)); return }
     area.classList.remove('bad')
+    const entries = lines.map(cleanLine).filter((s) => s && !s.startsWith('#'))
+    // A list whose entries get deleted: ask before saving a new entry
+    if (l.destructive) {
+      const before = new Set(contents[i].split('\n').map(cleanLine))
+      if (entries.some((s) => !before.has(s)) && !(await confirmBox(t('list.confirmdel'), t('list.confirmdeld')))) return
+    }
     const text = lines.map(cleanLine).join('\n').replace(/\n+$/, '') + '\n'
-    const r = await exec(`echo '${b64(text)}' | base64 -d > ${DATA}/${LISTS[i].file}`)
+    const r = await exec(`echo '${b64(text)}' | base64 -d > ${DATA}/${l.file}`)
     if (r.errno === 0) {
-      markPending(); toast(t('list.saved'))
-      const n = lines.filter((s) => cleanLine(s) && !cleanLine(s).startsWith('#')).length
-      body.querySelector(`[data-count="${i}"]`).textContent = t('list.count').replace('%s', n)
+      contents[i] = text
+      markPending()
+      // The uid filter can be set without a reboot. Entries passed PKG_RE, so the joined
+      // list holds only letters, digits, _ . and commas.
+      let applied = false
+      if (l.live === 'uidfilter' && entries.length) {
+        applied = (await exec(`susfs set_sus_path_uid_filter '${entries.join(',')}'`)).errno === 0
+      }
+      toast(t(applied ? 'list.applied' : 'list.saved'))
+      body.querySelector(`[data-count="${i}"]`).textContent = countText(l, entries.length)
     }
   }))
 }
@@ -709,6 +744,12 @@ async function renderBackupPage() {
       if (!text.trim()) continue
       const lines = text.replace(/\r/g, '').split('\n').map(cleanLine).filter((s) => !s || s.startsWith('#') ||
         (listLineOk(l.kind, s) && (l.kind !== 'redirect' || s.split(/\s+/)[1].startsWith('/data/adb/'))))
+      // Entries of the delete list remove app folders: a backup must not add one unasked
+      if (l.destructive) {
+        const now = new Set((await out(`cat ${DATA}/${l.file} 2>/dev/null`)).split('\n').map(cleanLine))
+        if (lines.some((s) => s && !s.startsWith('#') && !now.has(s)) &&
+          !(await confirmBox(t('list.confirmdel'), t('list.confirmdeld')))) continue
+      }
       await exec(`echo '${b64(lines.join('\n').replace(/\n+$/, '') + '\n')}' | base64 -d > ${DATA}/${l.file}`)
     }
     await loadConfig(); markPending(); toast(t('backup.restored'))
