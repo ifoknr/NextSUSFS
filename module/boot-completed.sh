@@ -544,13 +544,14 @@ if [[ -e "${PERSISTENT_DIR}/custom_sus_kstat.txt" ]]; then
 fi
 
 # Load custom_sus_path_uid_filter.txt (needs a SUSFS binary with set_sus_path_uid_filter)
+# INFO: set_sus_path_uid_filter takes the whole list at once, comma separated, and each call
+#         replaces the previous one. Calling it per line kept only the last package, so the
+#         lines are joined first. The WebUI writes one package per line; BRENE's single
+#         comma-separated line still works.
 if [[ -e "${PERSISTENT_DIR}/custom_sus_path_uid_filter.txt" ]]; then
-	while IFS= read -r i; do
-		# Skip empty lines or comments
-		[[ -z "${i// /}" || "${i// /}" == "#"* ]] && continue
-
-		${SUSFS_BIN} set_sus_path_uid_filter "${i}"
-	done < "${PERSISTENT_DIR}/custom_sus_path_uid_filter.txt"
+	packages=$(awk '{gsub(/[ \t\r]/, "")} $0 != "" && $0 !~ /^#/ {gsub(/,+/, ","); sub(/^,/, ""); sub(/,$/, ""); if ($0 != "") pkg = pkg (pkg ? "," : "") $0} END {print pkg}' \
+		"${PERSISTENT_DIR}/custom_sus_path_uid_filter.txt")
+	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_sus_path_uid_filter "${packages}"
 fi
 
 #### Hide the mmapped real file from various maps in /proc/self/, effective only for processes that are marked umounted with uid >= 10000 ####
