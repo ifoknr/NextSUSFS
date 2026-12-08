@@ -1,0 +1,191 @@
+name: Upstream check
+
+# Daily check of the upstream project in upstream.json. When upstream is ahead
+# of the "synced" point, one issue labelled "upstream-sync" is opened (or the
+# open one is updated when its text changed). After porting, update "synced"
+# in upstream.json; the next run closes the issue once nothing is left.
+# If "synced" no longer exists upstream (force-push, typo, deleted tag), the
+# issue says so and the job fails until upstream.json is fixed.
+#
+# Inactivity limit: in a public repository GitHub disables scheduled workflows
+# after 60 days without repository activity. The first step calls the
+# "enable workflow" API on every run. That needs no secret and makes no commit,
+# but it is best effort only: GitHub does not document that it resets the
+# 60-day timer (community reports disagree), and once the schedule has been
+# disabled this workflow no longer runs, so it cannot re-enable itself. If the
+# check stops running, re-enable it in the Actions tab or with
+# `gh workflow enable upstream-check.yml`.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write # only for the "enable workflow" call below
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep the schedule enabled (best effort)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api -X PUT "repos/$REPO/actions/workflows/upstream-check.yml/enable"
+
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Compare with upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          up=$(jq -r '.repo // ""' upstream.json)
+          track=$(jq -r '.track // ""' upstream.json)
+          branch=$(jq -r '.branch // "main"' upstream.json)
+          synced=$(jq -r '.synced // ""' upstream.json)
+
+          # Reject a broken upstream.json before any API call, so it can never
+          # turn into a misleading issue.
+          bad() { echo "::error::upstream.json: $1"; exit 1; }
+          [[ "$up" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || bad "\"repo\" must be owner/name, got '$up'"
+          [ "$track" = commits ] || [ "$track" = tags ] || bad "\"track\" must be \"commits\" or \"tags\", got '$track'"
+          [ -n "$synced" ] || bad "\"synced\" is missing or empty"
+          [ "$track" = tags ] || [ -n "$branch" ] || bad "\"branch\" is empty"
+
+          url="https://github.com/$up"
+          missing=0
+          count=0
+          note=""
+
+          # Upstream text (commit subjects, tag names) is rendered as code spans
+          # so "#123" and "@user" in it never link to this repository's issues
+          # or notify anyone. The fence is one backtick longer than the longest
+          # backtick run inside, padded when the text starts or ends with one.
+          # shellcheck disable=SC2016 # jq program, not shell
+          jqdefs='def code: (if . == "" then "(empty)" else . end) as $s
+            | (([$s | scan("`+") | length] | max) // 0) as $n
+            | ("`" * ($n + 1)) as $f
+            | (if ($s | test("^`|`$")) then " " else "" end) as $p
+            | $f + $p + $s + $p + $f;'
+
+          if [ "$track" = "tags" ]; then
+            unit=release
+            git ls-remote --tags --refs "$url.git" | sed 's#.*refs/tags/##' | sort -V > tags.txt
+            if ! grep -qxF -- "$synced" tags.txt; then
+              missing=1
+            else
+              awk -v s="$synced" 'f { print } $0 == s { f = 1 }' tags.txt > new.txt
+              count=$(wc -l < new.txt)
+              latest=$(tail -n1 tags.txt)
+              {
+                echo "Upstream [$up]($url) has $count release(s) after \`$synced\`:"
+                echo
+                jq -R -r --arg url "$url" "$jqdefs"' select(length > 0)
+                  | "- [\(code)](\($url)/releases/tag/\(@uri))"' new.txt
+                echo
+                jq -n -r --arg url "$url" --arg a "$synced" --arg b "$latest" \
+                  '"Diff: \($url)/compare/\($a | @uri)...\($b | @uri)"'
+              } > body.md
+            fi
+          else
+            unit=commit
+            # Resolve the branch first so the title names the real latest
+            # commit even when the compare list is cut at 250 commits.
+            head_sha=$(gh api "repos/$up/commits/$branch" --jq .sha)
+            if ! gh api "repos/$up/compare/$synced...$head_sha" > cmp.json 2> cmp.err; then
+              cat cmp.err >&2
+              # 404/422: the synced commit is unknown upstream. Anything else
+              # (5xx, rate limit, ...) just fails the job.
+              grep -qE 'HTTP (404|422)' cmp.err || exit 1
+              missing=1
+            else
+              count=$(jq -r '.ahead_by' cmp.json)
+              shown=$(jq -r '.commits | length' cmp.json)
+              latest=${head_sha:0:7}
+              more=""
+              if [ "$shown" -lt "$count" ]; then more=" (showing the first $shown)"; fi
+              case "$(jq -r '.status // empty' cmp.json)" in
+                diverged|behind)
+                  note="Note: \`${synced:0:7}\` is not an ancestor of upstream \`$branch\` (history rewritten?); check \`synced\` in \`upstream.json\`."
+                  echo "::warning::$note" ;;
+              esac
+              {
+                echo "Upstream [$up]($url) \`$branch\` is $count commit(s) ahead of \`${synced:0:7}\`$more:"
+                echo
+                jq -r --arg url "$url" "$jqdefs"' .commits[]
+                  | "- [`\(.sha[0:7])`](\($url)/commit/\(.sha)) \(.commit.message | split("\n")[0] | code)"' cmp.json
+                echo
+                echo "Diff: $url/compare/$synced...$head_sha"
+                if [ -n "$note" ]; then echo; echo "$note"; fi
+              } > body.md
+            fi
+          fi
+
+          if [ "$missing" -eq 1 ]; then
+            title="Upstream: synced point in upstream.json not found in $up"
+            {
+              echo "The \`synced\` $([ "$track" = tags ] && echo tag || echo commit) \`$synced\` in \`upstream.json\` was not found in [$up]($url)$([ "$track" = tags ] || echo " (branch \`$branch\`)")."
+              echo "Upstream may have force-pushed or deleted it, or the value is wrong."
+              echo
+              echo "Fix \`synced\` in \`upstream.json\`; this check fails until then."
+            } > body.md
+          else
+            echo >> body.md
+            echo "After porting, set \`synced\` in \`upstream.json\` to the new point; this issue is closed automatically once upstream has nothing new." >> body.md
+          fi
+
+          # Oldest open issue with the label; the issues endpoint also returns
+          # pull requests, so drop those.
+          gh api "repos/$REPO/issues?state=open&labels=upstream-sync&per_page=100" \
+            --jq '[.[] | select(.pull_request | not)] | sort_by(.number) | .[0] // empty' > existing.json
+          existing=$(jq -r '.number // empty' existing.json)
+
+          if [ "$missing" -eq 0 ] && [ "$count" -eq 0 ]; then
+            echo "Up to date with $up ($synced)."
+            if [ -n "$existing" ]; then
+              jq -n --arg b "Up to date with \`$synced\`." '{body:$b}' > comment.json
+              gh api -X POST "repos/$REPO/issues/$existing/comments" --input comment.json >/dev/null
+              gh api -X PATCH "repos/$REPO/issues/$existing" -f state=closed -f state_reason=completed >/dev/null
+              echo "Closed issue #$existing."
+            fi
+            exit 0
+          fi
+
+          if [ "$missing" -eq 0 ]; then
+            title="Upstream: $up has $count new $unit(s) (latest $latest)"
+          fi
+          jq -n --arg title "$title" --rawfile body body.md '{title:$title, body:$body, labels:["upstream-sync"]}' > issue.json
+
+          if [ -n "$existing" ]; then
+            if jq -e -n --slurpfile cur existing.json --slurpfile new issue.json '
+                def norm: (. // "") | gsub("\r\n"; "\n") | sub("\\s+$"; "");
+                ($cur[0].title | norm) == ($new[0].title | norm)
+                and ($cur[0].body | norm) == ($new[0].body | norm)' >/dev/null; then
+              echo "Issue #$existing is already current: $title"
+            else
+              gh api -X PATCH "repos/$REPO/issues/$existing" --input issue.json >/dev/null
+              echo "Updated issue #$existing: $title"
+            fi
+          else
+            gh api -X POST "repos/$REPO/labels" -f name=upstream-sync -f color=34d399 \
+              -f description="New changes in the upstream project" >/dev/null 2>&1 || true
+            gh api -X POST "repos/$REPO/issues" --input issue.json --jq '"Opened issue #\(.number): \(.title)"'
+          fi
+
+          if [ "$missing" -eq 1 ]; then
+            echo "::error::synced point $synced from upstream.json was not found in $up"
+            exit 1
+          fi

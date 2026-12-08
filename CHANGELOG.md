@@ -2,6 +2,18 @@
 
 <!-- Each "## vX.Y.Z" section is the release notes and the Telegram post: the Arabic bullets, then a line "**English**" and the same bullets in English. Keep it short (about 760 characters). Commits show IFOKNR only. -->
 
+## v0.0.18
+- من BRENE v0.0.77: إخفاء GApps وحقن Vector وكل التطبيقات (uid ≥ 10000، فيه مخاطرة).
+- قوائم جديدة: تطبيقات تشوف المسارات المخفية، استثناءات للإخفاء، وحذف مجلدات تطبيقات من Android/.
+- إصلاح: قائمة uid filter تتطبّق كاملة مو آخر سطر بس.
+- LSPosed و zygisk-detach ضمن غير المتوافقة.
+
+**English**
+- From BRENE v0.0.77: hide GApps, Vector injection and every app (uid ≥ 10000, risky).
+- New lists: apps that still see hidden paths, hiding exceptions, and app folders to delete in Android/.
+- Fix: the uid filter list applies in full, not just its last line.
+- LSPosed and zygisk-detach under incompatible.
+
 ## v0.0.17
 - تحديثات من BRENE v0.0.75: عدّاد ميزات SuSFS صار 10، والوصف يعرض نوع SuSFS (GKI/NON-GKI). نسخة احتياطية من ثنائي SuSFS تُستعاد لو حذفه موديول ثاني. التثبيت الساخن يُطلب من مدير KernelSU لو يدعمه.
 - إصلاح: «إخفاء مجلدات مدير الروت» ينتظر ثانية قبل المسح لأن المسح السريع كان يطيّح مدير KernelSU. أوامر `cmd package` و`cmd activity` بدل `pm` و`am`.
