@@ -1,3 +1,5 @@
+import { kitToast } from '../kit/kit.js'
+
 /* KernelSU WebUI bridge (https://github.com/tiann/KernelSU). exec() runs a shell command
    and resolves { errno, stdout, stderr }. On a computer (no ksu) it returns mock data so
    the UI can be developed and tested in a browser. */
@@ -37,5 +39,6 @@ export function exec(command, options = {}) {
   })
 }
 
-export function toast(msg) { try { if (typeof ksu !== 'undefined') ksu.toast(msg) } catch (e) {} }
+/* INFO: Messages show as the design kit toast inside the WebUI, on device and in a browser. */
+export function toast(msg) { kitToast(String(msg)) }
 export function fullScreen(on) { try { if (typeof ksu !== 'undefined') ksu.fullScreen(on) } catch (e) {} }

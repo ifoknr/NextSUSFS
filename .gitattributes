@@ -4,4 +4,5 @@
 *.woff2 binary
 *.ttf binary
 *.zip binary
+*.pdf binary
 module/tools/** binary

@@ -1,395 +1,268 @@
 <!DOCTYPE html>
-<html lang="en">
+<html id="main_html" lang="en" dir="ltr" class="kit" data-kit-theme="forest" data-kit-mode="light">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
-    <link rel="stylesheet" type="text/css" href="https://mui.kernelsu.org/internal/insets.css" />
-    <link rel="stylesheet" href="fonts/fonts.css" />
-    <link rel="stylesheet" href="css/app.css" />
-    <link rel="stylesheet" href="css/mono.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
     <title>NextSUSFS</title>
+    <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+
+    <script src="js/theme-early.js"></script>
+    <link rel="stylesheet" type="text/css" href="https://mui.kernelsu.org/internal/insets.css" />
+
+    <!-- INFO: Shared design kit (kit/ is identical in every Next tool), then our own styles. -->
+    <link rel="stylesheet" href="kit/fonts.css" />
+    <link rel="stylesheet" href="kit/themes.css" />
+    <link rel="stylesheet" href="kit/kit.css" />
+    <link rel="stylesheet" href="css/app.css" />
+
+    <!-- INFO: Language, direction and theme are set here, in the head, before the page is
+               shown. The app itself loads at the end of the body. -->
+    <script type="module" src="js/preloader.js"></script>
   </head>
-  <body id="main_body">
-    <div id="loading"><div class="spin"></div></div>
+  <body id="main_body" class="kit-app">
+    <div id="loading" class="kit-loading"><div class="kit-loader"></div></div>
 
-    <div id="app">
-      <div class="hdr">
-        <div class="hdr_main">
-          <button type="button" class="back" id="back" aria-label="Back"></button>
-          <img class="logo" src="assets/logo.svg" alt="" />
-          <div>
-            <div class="brand" id="brand"><svg class="wm" viewBox="0 0 5449 1237" style="width:4.405em" role="img" aria-label="NextSUSFS"><path fill="currentColor" d="M78 1000H200L270 497L514 1006H637L737 300H615L544 801L304 300H176ZM792 770C769 933 828 1012 969 1012C1058 1012 1134 985 1200 927L1139 859C1089 888 1042 901 985 901C922 901 899 861 912 768L920 714L968 767C991 780 1024 789 1048 789C1182 789 1249 722 1268 583C1287 451 1210 378 1062 378C909 378 838 439 816 593ZM933 619 937 592C948 515 980 488 1061 488C1133 488 1158 515 1148 583C1139 649 1104 680 1041 680C1000 680 957 655 933 619ZM1254 1000H1386L1540 781L1632 1000H1754L1615 672L1816 390H1683L1560 565L1485 390H1363L1485 672ZM1896 769C1873 937 1919 1011 2044 1011C2121 1011 2179 986 2240 924L2183 861C2138 893 2104 902 2073 902C2014 902 2001 888 2018 768L2057 491H2238L2252 390H2071L2089 259L1965 279L1949 390H1907L1876 491H1935ZM2287 906C2351 978 2431 1012 2547 1012C2718 1012 2804 945 2826 786C2847 636 2778 560 2606 572C2500 580 2461 554 2470 488C2480 422 2518 396 2605 396C2683 396 2724 409 2772 451L2845 370C2786 313 2719 286 2614 286C2453 286 2368 350 2349 486C2330 618 2415 691 2589 681C2693 675 2717 697 2705 786C2692 873 2653 901 2549 901C2471 901 2428 885 2360 827ZM3455 300 3397 713C3376 861 3329 903 3209 903H3197C3077 903 3042 861 3063 713L3121 300H2999L2943 702C2911 930 2987 1015 3187 1015C3398 1015 3486 940 3520 702L3576 300ZM3587 906C3651 978 3731 1012 3847 1012C4018 1012 4104 945 4126 786C4147 636 4078 560 3906 572C3800 580 3761 554 3770 488C3780 422 3818 396 3905 396C3983 396 4024 409 4072 451L4145 370C4086 313 4019 286 3914 286C3753 286 3668 350 3649 486C3630 618 3715 691 3889 681C3993 675 4017 697 4005 786C3992 873 3953 901 3849 901C3771 901 3728 885 3660 827ZM4219 1000H4341L4386 678H4656L4671 570H4401L4424 411H4766L4782 300H4318ZM4746 906C4810 978 4890 1012 5006 1012C5177 1012 5263 945 5285 786C5306 636 5237 560 5065 572C4959 580 4920 554 4929 488C4939 422 4977 396 5064 396C5142 396 5183 409 5231 451L5304 370C5245 313 5178 286 5073 286C4912 286 4827 350 4808 486C4789 618 4874 691 5048 681C5152 675 5176 697 5164 786C5151 873 5112 901 5008 901C4930 901 4887 885 4819 827Z"/></svg></div>
-            <div class="updated" id="updated"></div>
-          </div>
-        </div>
-        <button type="button" class="refresh" id="refresh" aria-label="Refresh">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7M20 5v5h-5"/></svg>
-        </button>
-      </div>
-
-      <!-- shown after any change until the user reboots -->
-      <div class="pending" id="pending" role="status" aria-live="polite">
-        <div class="pending_t" data-i18n="pending.title">Saved. Reboot to apply.</div>
-        <button type="button" class="btn small" id="pending_reboot" data-i18n="pending.reboot">Reboot</button>
-      </div>
-
+    <div id="app" class="kit-content">
       <!-- HOME -->
-      <section class="panel" data-panel="home">
-        <div class="hero warn" id="hero">
-          <div class="hero_ring" id="hero_ring"><div class="hero_ic" id="hero_ic"></div></div>
-          <div class="hero_body">
-            <div class="hero_title" id="hero_title">…</div>
-            <div class="hero_sub" id="hero_sub"></div>
-            <div class="chips" id="hero_chips"></div>
-          </div>
-          <div class="hero_stats" id="hero_stats"></div>
-        </div>
-
-        <!-- optional suggestions, custom ROMs only -->
-        <div id="suggest"></div>
-
-        <div class="alert" id="banner">
-          <div class="alert_ic" id="banner_ic"></div>
-          <div><div class="alert_t" id="banner_t"></div><div class="alert_d" id="banner_d"></div></div>
-        </div>
-
-        <div class="alert" id="safebar">
-          <div class="alert_ic" id="safebar_ic"></div>
-          <div class="alert_body">
-            <div class="alert_t" id="safebar_t"></div>
-            <div class="alert_d" id="safebar_d"></div>
-            <button type="button" class="btn small" id="safebar_btn" style="margin-top:10px"></button>
-          </div>
-        </div>
-
-        <!-- NextZygisk-style dashboard: two columns on tablets, one on phones -->
-        <div class="dash">
-          <div class="dash_col">
-            <div class="sec" data-i18n="home.kernel">Kernel</div>
-            <div class="statgrid" id="kernel_cards"></div>
-
-            <div class="sec" data-i18n="home.protection">Protection</div>
-            <div class="statgrid" id="protection_cards"></div>
-
-            <div class="sechead">
-              <span class="sec" data-i18n="home.lists">Your lists</span>
-              <a class="seclink" href="#hiding/lists" data-i18n="home.viewall">View all</a>
+      <div class="ns_panel" data-panel="home">
+        <div class="kit-page">
+          <header class="kit-header">
+            <div class="kit-brand"><img data-kit-sticker alt="" width="40" height="40" /></div>
+            <div class="kit-htext">
+              <h1 class="kit-htitle" translate="no">NextSUSFS</h1>
+              <div class="kit-hsub" id="updated">&nbsp;</div>
             </div>
-            <div id="lists_card"></div>
-          </div>
-
-          <div class="dash_col">
-            <div class="sechead">
-              <span class="sec" data-i18n="home.device">Device</span>
-              <button type="button" class="seclink" id="device_copy" data-i18n="home.copy">Copy</button>
+            <div class="kit-hactions">
+              <button type="button" class="kit-iconbtn" data-refresh data-kit-icon="refresh-ccw" data-kit-size="20" data-i18n-aria="ui.refresh"></button>
+              <button type="button" class="kit-iconbtn" data-kit-mode-toggle data-i18n-aria="ui.toggleMode"></button>
             </div>
-            <div class="card device" id="device"></div>
+          </header>
+          <main class="kit-main">
+            <section id="hero" class="kit-hero kit-rim" data-status="unknown">
+              <div class="kit-hero-top">
+                <div class="kit-hero-text">
+                  <h2 id="hero_title" class="kit-hero-title">&nbsp;</h2>
+                  <div id="hero_sub" class="kit-hero-sub">&nbsp;</div>
+                  <div id="hero_chips" class="kit-hero-chips"></div>
+                  <!-- INFO: Only shown on wide screens -->
+                  <div id="hero_stats" class="kit-hero-chips kit-only-wide"></div>
+                </div>
+                <div class="kit-hero-stk"><img data-kit-sticker alt="" width="118" height="118" /></div>
+              </div>
+              <div class="kit-hero-btns">
+                <button type="button" data-href="#hiding" class="kit-hbtn kit-hbtn--primary kit-lift" data-kit-eyes="right"><span data-i18n="hero.hiding">Hiding options</span></button>
+                <button type="button" data-href="#hiding/logs" class="kit-hbtn kit-lift"><span data-i18n="hero.logs">Logs</span></button>
+              </div>
+            </section>
 
-            <div class="sec" data-i18n="home.tools">Tools</div>
-            <div class="statgrid" id="tools_cards"></div>
-          </div>
+            <div id="banner"></div>
+            <div id="safebar"></div>
+            <!-- INFO: Optional suggestions, custom ROMs only -->
+            <div id="suggest"></div>
+
+            <div class="kit-grid">
+              <section class="kit-sec">
+                <h2 class="kit-sec-title" data-i18n="home.kernel">Kernel</h2>
+                <div id="kernel_cards" class="kit-list kit-rim"></div>
+              </section>
+              <section class="kit-sec">
+                <h2 class="kit-sec-title" data-i18n="home.protection">Protection</h2>
+                <div id="protection_cards" class="kit-list kit-rim"></div>
+              </section>
+              <section class="kit-sec">
+                <div class="kit-sec-head">
+                  <h2 class="kit-sec-title" data-i18n="home.lists">Your lists</h2>
+                  <button type="button" class="kit-sec-act" data-href="#hiding/lists" data-i18n="home.viewall">View all</button>
+                </div>
+                <div id="lists_card" class="kit-list kit-rim"></div>
+              </section>
+              <section class="kit-sec">
+                <div class="kit-sec-head">
+                  <h2 class="kit-sec-title" data-i18n="home.device">Device</h2>
+                  <button type="button" class="kit-sec-act" id="device_copy" data-i18n="home.copy">Copy</button>
+                </div>
+                <div id="device" class="kit-kv kit-rim"></div>
+              </section>
+              <section class="kit-sec">
+                <h2 class="kit-sec-title" data-i18n="home.tools">Tools</h2>
+                <div id="tools_cards" class="kit-list kit-rim"></div>
+              </section>
+            </div>
+          </main>
         </div>
-      </section>
+      </div>
 
       <!-- HIDING hub -->
-      <section class="panel" data-panel="hiding">
-        <div class="sec" data-i18n="hub.hiding">Hiding</div>
-        <div class="grid" id="hub_hiding"></div>
-        <div class="sec" data-i18n="hub.manage">Manage</div>
-        <div class="grid" id="hub_manage"></div>
-      </section>
+      <div class="ns_panel" data-panel="hiding">
+        <div class="kit-page">
+          <header class="kit-header">
+            <div class="kit-brand"><img data-kit-sticker alt="" width="40" height="40" /></div>
+            <div class="kit-htext">
+              <h1 class="kit-htitle" data-i18n="nav.hiding">Hiding</h1>
+              <div class="kit-hsub" data-app-sub translate="no">&nbsp;</div>
+            </div>
+            <div class="kit-hactions">
+              <button type="button" class="kit-iconbtn" data-refresh data-kit-icon="refresh-ccw" data-kit-size="20" data-i18n-aria="ui.refresh"></button>
+              <button type="button" class="kit-iconbtn" data-kit-mode-toggle data-i18n-aria="ui.toggleMode"></button>
+            </div>
+          </header>
+          <main class="kit-main">
+            <div class="kit-grid">
+              <section class="kit-sec">
+                <h2 class="kit-sec-title" data-i18n="hub.hiding">Hiding</h2>
+                <div id="hub_hiding" class="kit-list kit-rim"></div>
+              </section>
+              <section class="kit-sec">
+                <h2 class="kit-sec-title" data-i18n="hub.manage">Manage</h2>
+                <div id="hub_manage" class="kit-list kit-rim"></div>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
 
-      <!-- a single hiding page, filled by the router -->
-      <section class="panel" data-panel="page">
-        <div id="page_body"></div>
-      </section>
+      <!-- A single hiding page, filled by the router. Opens with the back header. -->
+      <div class="ns_panel" data-panel="page">
+        <div class="kit-page">
+          <header class="kit-header kit-subhead">
+            <button type="button" id="back" class="kit-iconbtn kit-back" data-kit-icon="chevron-right" data-i18n-aria="ui.back"></button>
+            <div class="kit-htext">
+              <h1 id="page_title" class="kit-htitle">&nbsp;</h1>
+              <div id="page_sub" class="kit-hsub">&nbsp;</div>
+            </div>
+            <div class="kit-hactions">
+              <button type="button" class="kit-iconbtn" data-refresh data-kit-icon="refresh-ccw" data-kit-size="20" data-i18n-aria="ui.refresh"></button>
+              <button type="button" class="kit-iconbtn" data-kit-mode-toggle data-i18n-aria="ui.toggleMode"></button>
+            </div>
+          </header>
+          <main class="kit-main">
+            <div id="page_body"></div>
+          </main>
+        </div>
+      </div>
 
       <!-- TOOLS -->
-      <section class="panel" data-panel="tools">
-        <div class="sec" data-i18n="tools.stack">NEXT stack</div>
-        <div class="card" id="tools-stack">
-          <div class="row" data-module="treat_wheel">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/ifoknr/NextWheel">NextWheel</a></div>
-              <div class="row_sub" data-i18n="tools.nextwheel">Hides the Zygisk and root environment inside apps</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="rezygisk">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/ifoknr/NexTZygisk">NextZygisk</a></div>
-              <div class="row_sub" data-i18n="tools.nextzygisk">Standalone Zygisk that loads NextWheel</div></div>
-            <div class="row_val status">…</div>
-          </div>
+      <div class="ns_panel" data-panel="tools">
+        <div class="kit-page">
+          <header class="kit-header">
+            <div class="kit-brand"><img data-kit-sticker alt="" width="40" height="40" /></div>
+            <div class="kit-htext">
+              <h1 class="kit-htitle" data-i18n="nav.tools">Tools</h1>
+              <div class="kit-hsub" data-app-sub translate="no">&nbsp;</div>
+            </div>
+            <div class="kit-hactions">
+              <button type="button" class="kit-iconbtn" data-refresh data-kit-icon="refresh-ccw" data-kit-size="20" data-i18n-aria="ui.refresh"></button>
+              <button type="button" class="kit-iconbtn" data-kit-mode-toggle data-i18n-aria="ui.toggleMode"></button>
+            </div>
+          </header>
+          <main class="kit-main">
+            <div id="tools_body" class="kit-grid"></div>
+          </main>
         </div>
-
-        <div class="sec" data-i18n="tools.hiding">Root hiding</div>
-        <div class="card" id="tools-hiding">
-          <div class="row" data-module="hma_oss_zygisk">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/frknkrc44/HMA-OSS">HMA-OSS</a></div>
-              <div class="row_sub" data-i18n="tools.hma">Hides installed app names from other apps</div></div>
-            <div class="row_val status">…</div>
-          </div>
-        </div>
-
-        <div class="sec" data-i18n="tools.integrity">Play Integrity</div>
-        <div class="card" id="tools-integrity">
-          <div class="row" data-module="tricky_store" data-name="AlwaysStrong">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/evoker0/AlwaysStrong">AlwaysStrong</a></div>
-              <div class="row_sub" data-i18n="tools.alwaysstrong">Strong Play Integrity in one module (includes Play Integrity Fork)</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="playintegrityfix" data-name="Play Integrity Fix">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/KOWX712/PlayIntegrityFix">Play Integrity Fix</a></div>
-              <div class="row_sub" data-i18n="tools.pif">Fixes Play Integrity verdicts, Google Wallet and RCS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="teesim" data-name="TEESimulator">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/JingMatrix/TEESimulator">TEESimulator</a></div>
-              <div class="row_sub" data-i18n="tools.tee">Simulates hardware-backed keys and key attestation</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="TA_utl" data-name="Tricky Addon">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/KOWX712/Tricky-Addon-Update-Target-List">Tricky Addon</a></div>
-              <div class="row_sub" data-i18n="tools.ta">WebUI to manage the TrickyStore target list</div></div>
-            <div class="row_val status">…</div>
-          </div>
-        </div>
-        <div class="note" data-i18n="tools.alwaysstrongnote">Use AlwaysStrong alone, or Play Integrity Fix with TEESimulator and Tricky Addon. Don't mix the two.</div>
-
-        <div class="sec" data-i18n="tools.detectors">Detection apps</div>
-        <div class="card" id="tools-detectors">
-          <div class="row" data-app="gr.nikolasspyr.integritycheck">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/nikolasspyr/integrity-check">Integrity Check</a></div>
-              <div class="row_sub" data-i18n="tools.integritycheck">Play Integrity API verdict — BASIC, DEVICE and STRONG</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-app="com.reveny.nativecheck">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/reveny/Android-Native-Root-Detector">Native Detector</a></div>
-              <div class="row_sub" data-i18n="tools.native">Native checks for root, Zygisk and hooks</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-app="com.lingqing.trustattestor">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/LingQingBigKing/TrustAttestor">TrustAttestor</a></div>
-              <div class="row_sub" data-i18n="tools.trust">Key attestation, system integrity and runtime checks</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-app="com.juanma0511.rootdetector">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/juanma0511/kknd_Root_Detector">KKND Detector</a></div>
-              <div class="row_sub" data-i18n="tools.kknd">139 checks: mounts, SELinux, props, Zygisk and LSPosed</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-app="io.github.vvb2060.keyattestation">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/VisionR1/KeyAttestation/releases">Key Attestation</a></div>
-              <div class="row_sub" data-i18n="tools.keyatt">Generates and verifies Android key and ID attestation</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-app="me.zhanghai.android.files">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/zhanghai/MaterialFiles">Material Files</a></div>
-              <div class="row_sub" data-i18n="tools.materialfiles">File manager with root access, to see what is really in a folder</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-app="ru.vd171.vdgoogle">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/VD171/VD-Google/releases">VD Google</a></div>
-              <div class="row_sub" data-i18n="tools.vdgoogle">Shows RCS, Google Wallet and Play Integrity attestations, on the device</div></div>
-            <div class="row_val status">…</div>
-          </div>
-        </div>
-        <div class="note" data-i18n="tools.detectorsnote">After changing a setting, reboot and run these to see what is still visible.</div>
-
-        <div class="sec" data-i18n="tools.conflict">Conflicting modules</div>
-        <div class="card" id="tools-conflict">
-          <div class="row" data-module="brene">
-            <div class="row_body"><div class="row_title">BRENE</div>
-              <div class="row_sub" data-i18n="tools.conflictsub">Another SuSFS driver — only one may run</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="susfs4ksu">
-            <div class="row_body"><div class="row_title">susfs4ksu-module</div>
-              <div class="row_sub" data-i18n="tools.conflictsub">Another SuSFS driver — only one may run</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="susfs_manager">
-            <div class="row_body"><div class="row_title">SuSFS Manager</div>
-              <div class="row_sub" data-i18n="tools.conflictsub">Another SuSFS driver — only one may run</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="ReSuSFS">
-            <div class="row_body"><div class="row_title">ReSuSFS</div>
-              <div class="row_sub" data-i18n="tools.conflictsub">Another SuSFS driver — only one may run</div></div>
-            <div class="row_val status">…</div>
-          </div>
-        </div>
-
-        <div class="sec" data-i18n="tools.untested">Incompatible / untested</div>
-        <div class="card" id="tools-untested">
-          <div class="row" data-module="playintegrityfix" data-name="Integrity Box">
-            <div class="row_body"><div class="row_title">Integrity Box</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="fgetpriority">
-            <div class="row_body"><div class="row_title">fgetpriority</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="oh_my_keymint">
-            <div class="row_body"><div class="row_title">Oh My Keymint</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="Yurikey">
-            <div class="row_body"><div class="row_title">Yurikey Manager</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="zygisksu">
-            <div class="row_body"><div class="row_title">Zygisk Next / NeoZygisk / NyaZygisk</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="zygisk_lsposed">
-            <div class="row_body"><div class="row_title">LSPosed / ReLSPosed / LSPosed-Irena</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="onyxzygisk">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/OnyxZygisk/OnyxZygisk">OnyxZygisk</a></div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="yukizygisk">
-            <div class="row_body"><div class="row_title">YukiZygisk</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="zygisknextsu">
-            <div class="row_body"><div class="row_title">ZNNext</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="zygisk-assistant">
-            <div class="row_body"><div class="row_title">Zygisk Assistant</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="zygisk-detach">
-            <div class="row_body"><div class="row_title">zygisk-detach</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="zygisk_nohello">
-            <div class="row_body"><div class="row_title">Nohello</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="zygisk_shamiko">
-            <div class="row_body"><div class="row_title">Shamiko</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="zygisk_fusehide">
-            <div class="row_body"><div class="row_title">FuseHide</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="meta-nomount">
-            <div class="row_body"><div class="row_title">NoMount Suite</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="hybrid_mount">
-            <div class="row_body"><div class="row_title">Hybrid Mount</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="magic_mount_rs">
-            <div class="row_body"><div class="row_title">Magic Mount-rs</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="mountify">
-            <div class="row_body"><div class="row_title">mountify</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-          <div class="row" data-module="meta-overlayfs">
-            <div class="row_body"><div class="row_title">OverlayFS MetaModule</div>
-              <div class="row_sub" data-i18n="tools.untestedsub">Incompatible or untested with NextSUSFS</div></div>
-            <div class="row_val status">…</div>
-          </div>
-        </div>
-        <div class="note" data-i18n="tools.untestednote">Not blocked: shown so you know what to disable if something misbehaves.</div>
-
-        <div class="sec" data-i18n="tools.community">Community</div>
-        <div class="card" id="tools-community">
-          <div class="row">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://ifoknr.com/app/">ifoknr.com</a></div>
-              <div class="row_sub" data-i18n="tools.site">All NEXT tools in one place</div></div>
-          </div>
-          <div class="row">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://t.me/BeNeXTBrO">BeNeXTBrO</a></div>
-              <div class="row_sub" data-i18n="tools.group">Telegram group: updates and support for every NEXT tool</div></div>
-          </div>
-          <div class="row">
-            <div class="row_body"><div class="row_title"><a class="ext" href="https://github.com/ifoknr" aria-label="IFOKNR"><img class="sig" src="assets/ifoknr.svg" alt="IFOKNR"></a></div>
-              <div class="row_sub" data-i18n="tools.dev">Developer on GitHub</div></div>
-          </div>
-        </div>
-        <div class="note" data-i18n="tools.help">Need help, or have an idea or a fix? Write in the group or contact me on GitHub.</div>
-      </section>
+      </div>
 
       <!-- SETTINGS -->
-      <section class="panel" data-panel="settings">
-        <div class="sec" data-i18n="settings.theme">Theme</div>
-        <div class="seg" id="theme_seg">
-          <button type="button" class="seg_btn" data-theme-opt="system" data-i18n="settings.themesys">System</button>
-          <button type="button" class="seg_btn" data-theme-opt="dark" data-i18n="settings.dark">Dark</button>
-          <button type="button" class="seg_btn" data-theme-opt="light" data-i18n="settings.light">Light</button>
+      <div class="ns_panel" data-panel="settings">
+        <div class="kit-page">
+          <header class="kit-header">
+            <div class="kit-brand"><img data-kit-sticker alt="" width="40" height="40" /></div>
+            <div class="kit-htext">
+              <h1 class="kit-htitle" data-i18n="nav.settings">Settings</h1>
+              <div class="kit-hsub" data-app-sub translate="no">&nbsp;</div>
+            </div>
+            <div class="kit-hactions">
+              <button type="button" class="kit-iconbtn" data-kit-mode-toggle data-i18n-aria="ui.toggleMode"></button>
+            </div>
+          </header>
+          <main class="kit-main">
+            <div class="kit-grid">
+              <section class="kit-sec">
+                <h2 class="kit-sec-title" data-i18n="settings.appearance">Appearance</h2>
+                <div class="kit-card kit-setcard kit-rim">
+                  <div class="kit-setrow">
+                    <span class="kit-setrow-label" data-i18n="settings.mode">Mode</span>
+                    <div id="mode_seg" class="kit-seg" role="group">
+                      <button type="button" data-mode="system" data-i18n="mode.system">System</button>
+                      <button type="button" data-mode="light" data-i18n="mode.light">Light</button>
+                      <button type="button" data-mode="dark" data-i18n="mode.dark">Dark</button>
+                      <button type="button" data-mode="amoled" data-i18n="mode.amoled">Black</button>
+                    </div>
+                  </div>
+                  <div class="kit-setrow">
+                    <span class="kit-setrow-label" data-i18n="settings.language">Language</span>
+                    <div id="lang_seg" class="kit-seg" role="group">
+                      <button type="button" data-lang="system" data-i18n="settings.system">System</button>
+                      <button type="button" data-lang="en" lang="en" translate="no">English</button>
+                      <button type="button" data-lang="ar" lang="ar" translate="no">العربية</button>
+                    </div>
+                  </div>
+                  <div id="theme_picker" class="kit-themes"></div>
+                </div>
+              </section>
+
+              <section class="kit-sec">
+                <h2 class="kit-sec-title" data-i18n="settings.general">General</h2>
+                <div id="settings_general" class="kit-list kit-rim"></div>
+              </section>
+
+              <section class="kit-sec">
+                <h2 class="kit-sec-title" data-i18n="settings.about">About</h2>
+                <div class="kit-kv kit-rim">
+                  <div class="kit-kv-row">
+                    <span class="kit-kv-k" data-i18n="settings.version">Version</span>
+                    <span class="kit-kv-v" id="about-version" dir="ltr" translate="no">—</span>
+                  </div>
+                  <div class="kit-kv-row">
+                    <span class="kit-kv-k" data-i18n="settings.developer">Developer</span>
+                    <span class="kit-kv-v" dir="ltr" translate="no"><a class="kit-link" href="https://github.com/ifoknr">IFOKNR</a></span>
+                  </div>
+                  <div class="kit-kv-row">
+                    <span class="kit-kv-k" data-i18n="settings.credits">Based on</span>
+                    <span class="kit-kv-v" dir="ltr" translate="no"><a class="kit-link" href="https://github.com/rrr333nnn333/BRENE">BRENE</a>, <a class="kit-link" href="https://gitlab.com/simonpunk/susfs4ksu">susfs4ksu</a></span>
+                  </div>
+                  <div class="kit-kv-row">
+                    <span class="kit-kv-k" data-i18n="settings.thanks">Credits</span>
+                    <span class="kit-kv-v" dir="ltr" translate="no"><a class="kit-link" href="https://github.com/rrr333nnn333">rrr333nnn333</a>, <a class="kit-link" href="https://gitlab.com/simonpunk">simonpunk</a>, <a class="kit-link" href="https://github.com/KOWX712">KOWX712</a></span>
+                  </div>
+                  <div class="kit-kv-row">
+                    <span class="kit-kv-k" data-i18n="settings.license">License</span>
+                    <span class="kit-kv-v" dir="ltr" translate="no">AGPLv3</span>
+                  </div>
+                </div>
+                <p class="ns_note ns_warn" data-i18n="settings.risk">Personal project, use at your own risk.</p>
+              </section>
+            </div>
+          </main>
         </div>
-
-        <div class="sec" data-i18n="settings.language">Language</div>
-        <div class="seg" id="lang_seg">
-          <button type="button" class="seg_btn" data-lang="system" data-i18n="settings.system">System</button>
-          <button type="button" class="seg_btn" data-lang="en">English</button>
-          <button type="button" class="seg_btn" data-lang="ar">العربية</button>
-        </div>
-
-        <div class="sec" data-i18n="settings.general">General</div>
-        <div class="card" id="settings_general"></div>
-
-        <div class="sec" data-i18n="settings.about">About</div>
-        <div class="card">
-          <div class="row"><div class="row_body"><div class="row_title" data-i18n="settings.version">Version</div></div><div class="row_val" id="about-version">—</div></div>
-          <div class="row"><div class="row_body"><div class="row_title" data-i18n="settings.developer">Developer</div></div>
-            <div class="row_val"><a class="ext plain" href="https://github.com/ifoknr" aria-label="IFOKNR"><img class="sig" src="assets/ifoknr.svg" alt="IFOKNR"></a></div></div>
-          <div class="row"><div class="row_body"><div class="row_title" data-i18n="settings.credits">Based on</div>
-            <div class="row_sub">BRENE (<a href="https://github.com/rrr333nnn333/BRENE">rrr333nnn333</a>), susfs4ksu (<a href="https://gitlab.com/simonpunk/susfs4ksu">simonpunk</a>), <a href="https://github.com/KOWX712">KOWX712</a></div></div></div>
-          <div class="row"><div class="row_body"><div class="row_title" data-i18n="settings.license">License</div></div><div class="row_val">AGPLv3</div></div>
-          <div class="row"><div class="row_body"><div class="row_sub row_warn" data-i18n="settings.risk">Personal project, use at your own risk.</div></div></div>
-        </div>
-      </section>
-    </div>
-
-    <!-- floating navbar -->
-    <div id="navbar_support">
-      <div id="navbar">
-        <button type="button" class="nav_btn" data-tab="home"><div class="nav_cap"><div class="nav_ic" aria-hidden="true"></div></div><div class="nav_lb" data-i18n="nav.home">Home</div></button>
-        <button type="button" class="nav_btn" data-tab="hiding"><div class="nav_cap"><div class="nav_ic" aria-hidden="true"></div></div><div class="nav_lb" data-i18n="nav.hiding">Hiding</div></button>
-        <button type="button" class="nav_btn" data-tab="tools"><div class="nav_cap"><div class="nav_ic" aria-hidden="true"></div></div><div class="nav_lb" data-i18n="nav.tools">Tools</div></button>
-        <button type="button" class="nav_btn" data-tab="settings"><div class="nav_cap"><div class="nav_ic" aria-hidden="true"></div></div><div class="nav_lb" data-i18n="nav.settings">Settings</div></button>
       </div>
     </div>
 
-    <!-- confirm dialog -->
-    <div class="dlg" id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg_t" aria-describedby="dlg_d">
-      <div class="dlg_box">
-        <div class="dlg_t" id="dlg_t"></div>
-        <div class="dlg_d" id="dlg_d"></div>
-        <div class="dlg_btns">
-          <button type="button" class="btn ghost" id="dlg_no" data-i18n="dlg.cancel">Cancel</button>
-          <button type="button" class="btn" id="dlg_yes" data-i18n="dlg.ok">OK</button>
-        </div>
+    <!-- INFO: Floating navigation: a capsule at the bottom on phones, a rail on tablets.
+               Dragging across it moves the pill and opens the tab under the finger. -->
+    <div class="kit-nav-fade" aria-hidden="true"></div>
+    <nav id="navbar" class="kit-nav kit-float" aria-label="Navigation">
+      <div class="kit-nav-brand"><img data-kit-sticker alt="" width="56" height="56" /></div>
+      <div class="kit-nav-items">
+        <span class="kit-nav-ind" aria-hidden="true"></span>
+        <button type="button" class="kit-nav-btn" data-tab="home" aria-current="page">
+          <span data-kit-icon="home" data-kit-size="22"></span>
+          <span class="kit-nav-label" data-i18n="nav.home">Home</span>
+        </button>
+        <button type="button" class="kit-nav-btn" data-tab="hiding">
+          <span data-kit-icon="eye-off" data-kit-size="22"></span>
+          <span class="kit-nav-label" data-i18n="nav.hiding">Hiding</span>
+        </button>
+        <button type="button" class="kit-nav-btn" data-tab="tools">
+          <span data-kit-icon="puzzle" data-kit-size="22"></span>
+          <span class="kit-nav-label" data-i18n="nav.tools">Tools</span>
+        </button>
+        <button type="button" class="kit-nav-btn" data-tab="settings">
+          <span data-kit-icon="settings" data-kit-size="22"></span>
+          <span class="kit-nav-label" data-i18n="nav.settings">Settings</span>
+        </button>
       </div>
-    </div>
+    </nav>
 
     <script type="module" src="js/app.js"></script>
   </body>
