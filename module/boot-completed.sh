@@ -566,38 +566,6 @@ if [[ -e "${PERSISTENT_DIR}/custom_sus_path_uid_filter.txt" ]]; then
 	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_sus_path_uid_filter "${packages}"
 fi
 
-#### Hide the mmapped real file from various maps in /proc/self/, effective only for processes that are marked umounted with uid >= 10000 ####
-## - *Please note that it is better to do it in boot-completed starge
-##   Since some target path may be mounted by ksu, and make sure the
-##   target path has the same dev number as the one in global mnt ns,
-##   otherwise the sus map flag won't be seen on the umounted proocess.
-## - *Besides, if the source files get umounted and stay only in like zygote's memory maps,
-##   then it will not work as well since sus_map checks for real file's inode.
-## - To debug the namespace issue, users can do this in a root shell:
-##   1. Find the pid and uid of a opened umounted app by running
-##      ps -enf | grep myapp
-##   2. cat /proc/<pid_of_myapp>/maps | grep "<added/sus_map/path>"'
-##   3. In other root shell, run
-##      cat /proc/1/mountinfo | grep "<added/sus_map/path>"'
-##   4. Finally compare the dev number with both output and see if they are consistent,
-##      if so, then it should be working, but if not, then the added sus_map path
-##      is probably not working, and you have to find out which mnt ns the dev number
-##      from step 2 belongs to, and add the path from that mnt ns:
-##         busybox nsenter -t <pid_of_mnt_ns_the_target_dev_number_belongs_to> -m ksu_susfs add_sus_map <target_path>
-## Hide some zygisk modules ##
-# brene_sus_map /data/adb/modules/my_module/zygisk/arm64-v8a.so
-
-#### Adding sus mounts to umount list via built-in KernelSU kernel umount (not via add_try_umount from old susfs) ####
-# cat <<EOF >/dev/null
-# ## Don't forget to notify KernelSU that all ksu modules all mounted and ready ##
-# /data/adb/ksu/bin/ksud kernel notify-module-mounted
-
-# ## This is just an example to add the sus mounts to kernel umount ##
-# if [ ! -f "/data/adb/susfs_no_auto_add_kernel_umount" ]; then
-# 	cat /proc/1/mountinfo | grep -E "^2[0-9]{9,} .*$|KSU" | awk '{print $5}' | while read -r LINE; do /data/adb/ksu/bin/ksud kernel umount add --flags 2 "${LINE}" 2>/dev/null; done
-# fi
-# EOF
-
 # Hide framework-res.apk
 if [[ "${config_hide_framework_res_apk}" == "1" ]]; then
 	find /system -iname "*framework-res.apk" | while read -r path; do
