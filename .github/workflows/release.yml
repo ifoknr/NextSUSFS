@@ -24,6 +24,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Check shared design kit
+        run: sh .github/scripts/kit-check.sh module/webroot/kit
+
       - name: Check version
         run: |
           prop=$(sed -n 's/^version=//p' module/module.prop)
