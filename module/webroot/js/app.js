@@ -450,7 +450,7 @@ function bindSwitches(root) {
     input.addEventListener('change', async () => {
       kitHaptic()
       const ok = await setConfig(input.getAttribute('data-key'), input.checked ? '1' : '0')
-      if (!ok) input.checked = !input.checked
+      if (!ok) { input.checked = !input.checked; toast(t('save.failed')) }
     })
   })
 }
@@ -496,7 +496,7 @@ function renderConfigPage(page) {
     const v = input.value.trim()
     if (!item.pattern.test(v)) { kitFieldError(field, t('text.invalid')); toast(t('text.invalid')); return }
     kitFieldError(field, '')
-    if (await setConfig(key, v, true)) toast(t('pending.title'))
+    toast(t((await setConfig(key, v, true)) ? 'pending.title' : 'save.failed'))
   }))
   body.querySelectorAll('[data-text]').forEach((input) => input.addEventListener('input', () => kitFieldError(input.closest('.kit-field'), '')))
 }
@@ -651,11 +651,12 @@ async function renderBackupPage() {
 const ROM_RE = Object.keys(ROM_NAMES).join('|') + '|lineage|crdroid|evolution|test-keys|userdebug'
 
 async function scanChecks() {
-  const fp = await out('getprop ro.build.fingerprint')
-  // INFO: The count is not used; the command is kept as it was.
-  await out(`resetprop 2>/dev/null | grep -icE '\\[(ro\\.(modversion|[a-z_]*\\.?build\\.(fingerprint|description|flavor)))' ; true`)
-  const romNamed = await out(`resetprop 2>/dev/null | grep -iE '${ROM_RE}' | grep -ivE 'fingerprint|description|flavor|display|incremental' | head -1`)
-  const dbgExists = await exists('/debug_ramdisk')
+  // The three reads are independent, so they go out at once
+  const [fp, romNamed, dbgExists] = await Promise.all([
+    out('getprop ro.build.fingerprint'),
+    out(`resetprop 2>/dev/null | grep -iE '${ROM_RE}' | grep -ivE 'fingerprint|description|flavor|display|incremental' | head -1`),
+    exists('/debug_ramdisk'),
+  ])
 
   const checks = []
   // 1) build fingerprint (live)
