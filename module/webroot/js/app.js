@@ -272,12 +272,30 @@ let deviceRows = []
 /* INFO: Home's own reads do not depend on the config or the kernel state, so refresh()
            starts them together with those reads; renderHome() then uses that pass. */
 let homeData = null
-function readHomeData() {
-  // read device props, SuSFS variant, SELinux mode and every custom list in one pass
+const HOME_CMDS = [
+  'getprop ro.product.manufacturer', 'getprop ro.product.model', 'getprop ro.build.version.release',
+  'getprop ro.build.version.sdk', 'getprop ro.product.cpu.abi', 'uname -r',
+  'getprop ro.build.version.security_patch', 'susfs show variant', 'getenforce',
+]
+/* INFO: Device props, SuSFS variant, SELinux mode, the Safe Mode marker and every custom
+           list's line count come from one shell, one value per line, instead of about 20
+           commands. Without a root shell (browser preview) it falls back to one read each. */
+async function readHomeData() {
+  const script = [
+    ...HOME_CMDS.map((c) => `echo "$(${c} 2>/dev/null | head -n 1)"`),
+    `[ -e ${DATA}/safe_mode ] && echo 1 || echo 0`,
+    ...LISTS.map((l) => `f=${DATA}/${l.file}; if [ -f "$f" ]; then awk '!/^[[:space:]]*(#|$)/ {n++} END {print n + 0}' "$f"; else echo 0; fi`),
+  ].join('\n')
+  const lines = (await exec(script)).stdout?.replace(/\n$/, '').split('\n') || []
+  if (lines.length === HOME_CMDS.length + 1 + LISTS.length) {
+    return [
+      ...lines.slice(0, HOME_CMDS.length).map((s) => s.trim()),
+      lines[HOME_CMDS.length].trim() === '1',
+      ...lines.slice(HOME_CMDS.length + 1).map((s) => parseInt(s, 10) || 0),
+    ]
+  }
   return Promise.all([
-    out('getprop ro.product.manufacturer'), out('getprop ro.product.model'), out('getprop ro.build.version.release'),
-    out('getprop ro.build.version.sdk'), out('getprop ro.product.cpu.abi'), out('uname -r'),
-    out('getprop ro.build.version.security_patch'), out('susfs show variant'), out('getenforce'),
+    ...HOME_CMDS.map((c) => out(c)),
     exists(`${DATA}/safe_mode`),
     ...LISTS.map((l) => out(`cat ${DATA}/${l.file} 2>/dev/null`).then(countLines)),
   ])
