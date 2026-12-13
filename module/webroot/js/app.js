@@ -788,31 +788,44 @@ function renderToolsSkeleton() {
 }
 
 let toolsRendered = false
+/* INFO: One shell checks every row (about 40), instead of 1 to 3 commands per row. Each row
+           prints "<section>:<row> <state> <module name>": state is i (installed), d
+           (disabled) or n (not installed). Ids and packages are constants from TOOL_SECTIONS. */
+function toolsScript() {
+  return TOOL_SECTIONS.flatMap((s) => s.rows.map((r, i) => {
+    const id = `${s.id}:${i}`
+    if (r.app) return `pm path ${r.app} >/dev/null 2>&1 && echo "${id} i" || echo "${id} n"`
+    if (!r.module) return ''
+    const d = `/data/adb/modules/${r.module}`
+    return `if [ -e ${d} ]; then s=i; [ -e ${d}/disable ] && s=d; echo "${id} $s $(sed -n 's/^name=//p' ${d}/module.prop 2>/dev/null | head -n 1)"; else echo "${id} n"; fi`
+  })).filter(Boolean).join('\n')
+}
 async function renderTools() {
   if (!toolsRendered) { renderToolsSkeleton(); toolsRendered = true }
-  await Promise.all(TOOL_SECTIONS.flatMap((s) => s.rows.map(async (r, i) => {
+  const states = {}
+  for (const line of (await out(toolsScript())).split('\n')) {
+    const [id, state = 'n', ...name] = line.trim().split(' ')
+    if (id) states[id] = { state, name: name.join(' ').trim() }
+  }
+  TOOL_SECTIONS.forEach((s) => s.rows.forEach((r, i) => {
     const cell = document.querySelector(`[data-status="${s.id}:${i}"]`)
     if (!cell) return
+    const { state, name } = states[`${s.id}:${i}`] || { state: 'n', name: '' }
+    const installed = state !== 'n'
     if (r.app) {
-      const installed = (await exec(`pm path ${r.app}`)).errno === 0
       cell.innerHTML = installed
         ? `<button type="button" class="kit-btn kit-btn--tonal" data-open="${r.app}">${esc(t('tools.open'))}</button>`
         : `<span class="kit-badge is-mute">${esc(t('tools.notinstalled'))}</span>`
       return
     }
-    const installed = await exists(`/data/adb/modules/${r.module}`)
-    const disabled = installed && await exists(`/data/adb/modules/${r.module}/disable`)
     // some modules share an id (AlwaysStrong uses tricky_store), so check the name too
-    const name = installed && r.want
-      ? ((await out(`cat /data/adb/modules/${r.module}/module.prop`)).split('\n').find((l) => l.startsWith('name='))?.slice(5).trim() || '')
-      : ''
     let text, tone
     if (!installed) { text = t('tools.notinstalled'); tone = 'mute' }
     else if (r.want && !name.toLowerCase().includes(r.want.toLowerCase())) { text = t('tools.other'); tone = 'err' }
-    else if (disabled) { text = t('tools.disabled'); tone = 'mute' }
+    else if (state === 'd') { text = t('tools.disabled'); tone = 'mute' }
     else { text = t('tools.installed'); tone = s.conflict ? 'err' : 'ok' }
     cell.innerHTML = `<span class="kit-badge ${TONE[tone]}">${esc(text)}</span>`
-  })))
+  }))
 }
 
 /* ---------- settings ---------- */
