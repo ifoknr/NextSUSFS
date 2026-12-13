@@ -612,13 +612,17 @@ async function renderBackupPage() {
     // lines must pass the editor's checks. A redirect target must live under /data/adb:
     // its owner, mode and SELinux label are changed to match the file it stands in for.
     const saved = await out(`cat ${BACKUP}/config.sh 2>/dev/null`)
+    // All accepted keys are written with one sed call instead of one shell per key. The
+    // values passed the checks below, so they hold no quotes, |, $, ` or backslash.
+    const edits = []
     for (const line of saved.split('\n')) {
       const m = line.trim().match(/^(config_[a-z0-9_]+)=(.*)$/)
       if (!m || !(m[1] in cfg)) continue
       const quoted = m[2].match(/^'([A-Za-z0-9._+:#\- ]{0,96})'$/)
-      if (/^[01]$/.test(m[2])) await setConfig(m[1], m[2])
-      else if (quoted) await setConfig(m[1], quoted[1], true)
+      if (/^[01]$/.test(m[2])) edits.push(`-e "s|^${m[1]}=.*|${m[1]}=${m[2]}|"`)
+      else if (quoted) edits.push(`-e "s|^${m[1]}=.*|${m[1]}='${quoted[1]}'|"`)
     }
+    if (edits.length) await exec(`sed -i ${edits.join(' ')} ${CONFIG}`)
     for (const l of LISTS) {
       const text = await out(`cat ${BACKUP}/${l.file} 2>/dev/null`)
       if (!text.trim()) continue
