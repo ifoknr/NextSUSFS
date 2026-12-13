@@ -28,6 +28,10 @@ kitInit({
 })
 ```
 
+Stickers are WebP built from the approved PNG originals by `.github/scripts/kit-gen-stickers.py`
+(400 px for hero and brand, 192 px in `stickers/bg/` for the pattern). The pattern fades in
+after the page has loaded and the grain is one cached noise tile, so neither delays the first screen.
+
 `kitInit` applies the theme, mounts the background pattern and grain, and hydrates these
 attributes (also on nodes added later):
 

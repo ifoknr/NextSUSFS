@@ -236,12 +236,15 @@ const romShort = () => rom.type === 'custom'
   : rom.type === 'stock' ? t('rom.stock') : ''
 
 async function loadKernel() {
-  kernel.state = await out(`cat ${DATA}/kernel_state`) || 'unknown'
-  kernel.version = await out('susfs show version')
-  const raw = await out('susfs show enabled_features')
+  /* INFO: The four reads are independent, so they go out at once. */
+  const [state, version, raw, romType] = await Promise.all([
+    out(`cat ${DATA}/kernel_state`), out('susfs show version'), out('susfs show enabled_features'), out(`cat ${DATA}/rom_type`),
+  ])
+  kernel.state = state || 'unknown'
+  kernel.version = version
   kernel.enabled = new Set(raw.split('\n').map((s) => s.trim().replace(/^CONFIG_KSU_SUSFS_/, '').toUpperCase()).filter(Boolean))
   rom = { type: '', name: '' }
-  ;(await out(`cat ${DATA}/rom_type`)).split('\n').forEach((line) => {
+  ;romType.split('\n').forEach((line) => {
     const [k, v = ''] = line.split('=')
     if (k === 'type' || k === 'name') rom[k] = v.trim()
   })
@@ -263,18 +266,26 @@ function heroState() {
 }
 
 let deviceRows = []
-async function renderHome() {
-  const { version } = kernel
-  const { cls, title, desc } = heroState()
-
+/* INFO: Home's own reads do not depend on the config or the kernel state, so refresh()
+           starts them together with those reads; renderHome() then uses that pass. */
+let homeData = null
+function readHomeData() {
   // read device props, SuSFS variant, SELinux mode and every custom list in one pass
-  const [man, model, rel, sdk, arch, kver, patch, variant, selinux, safeMode, ...listCounts] = await Promise.all([
+  return Promise.all([
     out('getprop ro.product.manufacturer'), out('getprop ro.product.model'), out('getprop ro.build.version.release'),
     out('getprop ro.build.version.sdk'), out('getprop ro.product.cpu.abi'), out('uname -r'),
     out('getprop ro.build.version.security_patch'), out('susfs show variant'), out('getenforce'),
     exists(`${DATA}/safe_mode`),
     ...LISTS.map((l) => out(`cat ${DATA}/${l.file} 2>/dev/null`).then(countLines)),
   ])
+}
+
+async function renderHome() {
+  const { version } = kernel
+  const { cls, title, desc } = heroState()
+  const pending = homeData || readHomeData()
+  homeData = null
+  const [man, model, rel, sdk, arch, kver, patch, variant, selinux, safeMode, ...listCounts] = await pending
   const enforcing = /enforc/i.test(selinux)
   const hiddenPaths = listCounts.reduce((a, b, i) => a + (isPathList(LISTS[i]) ? b : 0), 0)
   const protPages = visiblePages().filter((p) => p.id !== 'display')
@@ -977,6 +988,11 @@ async function route() {
   await showPanel(inPage ? 'page' : tab, tab)
 }
 
+function currentTabFromHash() {
+  const [tab0, sub] = location.hash.replace(/^#/, '').split('/')
+  return TABS.includes(tab0) && !sub ? tab0 : (TABS.includes(tab0) ? 'sub' : 'home')
+}
+
 function queueRoute() {
   routing = routing.then(route).catch((err) => console.error('route failed', err))
   return routing
@@ -992,8 +1008,10 @@ function renderUpdated() {
 async function refresh() {
   document.querySelectorAll('[data-refresh]').forEach((b) => b.classList.add('kit-spin'))
   try {
+    if (currentTabFromHash() === 'home' && !homeData) homeData = readHomeData()
     await Promise.all([loadConfig(), loadKernel(), loadVersion()])
     await queueRoute()
+    homeData = null
     lastRefresh = Date.now()
     renderUpdated()
   } finally {

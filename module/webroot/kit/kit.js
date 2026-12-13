@@ -33,8 +33,10 @@ export function kitAsset(path) {
   return KIT_URL + path
 }
 
-export function kitStickerUrl(name) {
-  return kitAsset(`stickers/${name}.png`)
+/* INFO: Stickers are WebP made from the approved PNGs (.github/scripts/kit-gen-stickers.py):
+           400 px for the hero and brand, 192 px in stickers/bg/ for the faint pattern. */
+export function kitStickerUrl(name, { small = false } = {}) {
+  return kitAsset(`stickers/${small ? 'bg/' : ''}${name}.webp`)
 }
 
 function isArabic() {
@@ -208,26 +210,45 @@ export function kitThemePicker(container, labels) {
 }
 
 /* ---------- Background ---------- */
+/* INFO: The paper grain is one small noise tile the browser rasterises once and repeats.
+           A full-screen live SVG filter had to be redrawn by the phone, which made the
+           WebUI slow to open and to scroll. Same filter, same look. */
+const GRAIN_TILE = 'url("data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180">' +
+  '<filter id="g" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">' +
+  '<feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/>' +
+  '<feColorMatrix type="matrix" values="0.733 0.733 0.733 0 -0.6 0.733 0.733 0.733 0 -0.6 0.733 0.733 0.733 0 -0.6 0 0 0 0 1"/>' +
+  '</filter><rect width="100%" height="100%" filter="url(#g)"/></svg>') + '")'
+
+/* INFO: The sticker pattern is decoration, so it waits until the first screen is drawn
+           and then fades in, instead of holding up the opening of the WebUI. */
+function mountPattern(pattern) {
+  pattern.innerHTML = PATTERN.map(([ name, left, top, size, rot ]) =>
+    `<img src="${kitStickerUrl(name, { small: true })}" alt="" width="${size}" height="${size}" decoding="async" style="left: ${left}%; top: ${top}%; width: ${size}px; height: ${size}px; transform: rotate(${rot}deg);">`
+  ).join('')
+
+  const imgs = [ ...pattern.querySelectorAll('img') ]
+  Promise.all(imgs.map((img) => (img.decode ? img.decode() : Promise.resolve()).catch(() => {})))
+    .then(() => pattern.classList.add('is-ready'))
+}
+
 function mountBackdrop() {
   if (document.querySelector('.kit-backdrop')) return
 
   const pattern = document.createElement('div')
   pattern.className = 'kit-backdrop'
   pattern.setAttribute('aria-hidden', 'true')
-  pattern.innerHTML = PATTERN.map(([ name, left, top, size, rot ]) =>
-    `<img src="${kitStickerUrl(name)}" alt="" width="${size}" height="${size}" decoding="async" style="left: ${left}%; top: ${top}%; width: ${size}px; height: ${size}px; transform: rotate(${rot}deg);">`
-  ).join('')
 
-  const grain = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  grain.setAttribute('class', 'kit-grain')
+  const grain = document.createElement('div')
+  grain.className = 'kit-grain'
   grain.setAttribute('aria-hidden', 'true')
-  grain.setAttribute('focusable', 'false')
-  grain.innerHTML = '<filter id="kit-grain-f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">' +
-    '<feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"></feTurbulence>' +
-    '<feColorMatrix type="matrix" values="0.733 0.733 0.733 0 -0.6 0.733 0.733 0.733 0 -0.6 0.733 0.733 0.733 0 -0.6 0 0 0 0 1"></feColorMatrix>' +
-    '</filter><rect width="100%" height="100%" filter="url(#kit-grain-f)"></rect>'
+  grain.style.backgroundImage = GRAIN_TILE
 
   document.body.prepend(pattern, grain)
+
+  const later = () => setTimeout(() => mountPattern(pattern), 120)
+  if (document.readyState === 'complete') later()
+  else window.addEventListener('load', later, { once: true })
 }
 
 /* ---------- Declarative bits: stickers, icons, eyes ---------- */

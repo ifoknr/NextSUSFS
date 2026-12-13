@@ -114,7 +114,8 @@ html.kit { height: 100%; }
   transition: opacity 420ms var(--k-ease);
 }
 
-.kit-backdrop img { position: absolute; display: block; }
+.kit-backdrop img { position: absolute; display: block; opacity: 0; transition: opacity 600ms var(--k-ease); }
+.kit-backdrop.is-ready img { opacity: 1; }
 
 .kit-grain {
   position: fixed;
@@ -125,6 +126,8 @@ html.kit { height: 100%; }
   pointer-events: none;
   opacity: var(--k-grainop);
   mix-blend-mode: var(--k-grainblend);
+  background-repeat: repeat;
+  background-size: 180px 180px;
 }
 
 /* ---------- Hairline rim ---------- */

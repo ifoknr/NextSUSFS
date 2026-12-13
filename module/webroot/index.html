@@ -18,6 +18,15 @@
 
     <!-- INFO: Language, direction and theme are set here, in the head, before the page is
                shown. The app itself loads at the end of the body. -->
+    <!-- INFO: Fetch the whole module graph at once instead of one import level at a time. -->
+    <link rel="modulepreload" href="kit/kit.js" />
+    <link rel="modulepreload" href="kit/themes.js" />
+    <link rel="modulepreload" href="kit/icons.js" />
+    <link rel="modulepreload" href="tool.js" />
+    <link rel="modulepreload" href="js/kernelsu.js" />
+    <link rel="modulepreload" href="js/strings.js" />
+    <link rel="modulepreload" href="js/pages.js" />
+    <link rel="modulepreload" href="js/app.js" />
     <script type="module" src="js/preloader.js"></script>
   </head>
   <body id="main_body" class="kit-app">
