@@ -1,0 +1,36 @@
+name: Check
+
+# INFO: Runs on every pull request and push to main: shell syntax, shellcheck (errors only),
+#         JS syntax and the shared design kit, so a broken script never reaches a release.
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Shell syntax
+        run: |
+          for f in module/*.sh .github/scripts/*.sh; do
+            bash -n "$f" || exit 1
+          done
+
+      - name: ShellCheck
+        run: shellcheck -S error module/*.sh .github/scripts/*.sh
+
+      - name: JS syntax
+        run: |
+          for f in module/webroot/js/*.js module/webroot/kit/*.js; do
+            node --check "$f" || exit 1
+          done
+
+      - name: Shared design kit
+        run: sh .github/scripts/kit-check.sh module/webroot/kit
