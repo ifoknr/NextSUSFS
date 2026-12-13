@@ -65,6 +65,10 @@ jobs:
           mkdir -p out
           (cd module && zip -qr9 ../out/NextSUSFS.zip . -x '.*')
           cp out/NextSUSFS.zip "out/NextSUSFS-$TAG.zip"
+          # Checksums of the bundled susfs binaries and the zip, published with the release
+          (cd module/tools/susfs_bin && sha256sum * | sed 's|  |  susfs_bin/|') > out/SHA256SUMS
+          (cd out && sha256sum NextSUSFS.zip "NextSUSFS-$TAG.zip") >> out/SHA256SUMS
+          cat out/SHA256SUMS
 
       - name: Write release notes
         run: |
@@ -86,7 +90,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" out/NextSUSFS.zip "out/NextSUSFS-$TAG.zip" \
+          gh release create "$TAG" out/NextSUSFS.zip "out/NextSUSFS-$TAG.zip" out/SHA256SUMS \
             --target "$GITHUB_SHA" --title "NextSUSFS $TAG$([ "$PRE" = true ] && echo ' (test)')" --notes-file notes.md \
             $([ "$PRE" = true ] && echo --prerelease)
 
