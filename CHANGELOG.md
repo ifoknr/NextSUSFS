@@ -2,6 +2,18 @@
 
 <!-- Each "## vX.Y.Z" section is the release notes and the Telegram post: the Arabic bullets, then a line "**English**" and the same bullets in English. Keep it short (about 760 characters). Commits show IFOKNR only. -->
 
+## v0.0.19
+- شكل جديد (تصميم 8)، نفس الشكل في أدوات NEXT الثلاث: 13 لون هادي بالفاتح والداكن والأسود، خط ثمانية للعربي، قائمة عايمة، وحركة ناعمة. قوستي أبو النظارة في الواجهة.
+- الواجهة تفتح أسرع: كل القراءات صارت مع بعض، والملصقات أخف.
+- محرر القوائم يتحقق من الأسطر، وشريط «أعد التشغيل» يبقى حتى لو قفلت الواجهة.
+- إصلاحات: ما فيه وميض الوضع الداكن عند الفتح، ونافذة التأكيد تقفل بزر الرجوع، والمسارات ما تنقلب بالعربي.
+
+**English**
+- New look (design 8), the same across all three NEXT tools: 13 calm colours in light, dark and black, the Thmanyah font for Arabic, a floating nav and smooth motion. Sunglasses Ghosty on the home screen.
+- The WebUI opens faster: every read runs at once and the stickers are lighter.
+- The list editor checks each line, and the "reboot to apply" bar stays after closing the WebUI.
+- Fixes: no dark flash on open, the confirm dialog closes with Back/Esc, paths no longer flip in Arabic.
+
 ## v0.0.18
 - من BRENE v0.0.77: إخفاء GApps وحقن Vector وكل التطبيقات (uid ≥ 10000، فيه مخاطرة).
 - قوائم جديدة: تطبيقات تشوف المسارات المخفية، استثناءات للإخفاء، وحذف مجلدات تطبيقات من Android/.
