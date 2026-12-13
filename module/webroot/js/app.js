@@ -659,8 +659,9 @@ async function renderBackupPage() {
   $('act_reset').addEventListener('click', async () => {
     if (!(await confirmBox(t('backup.confirmreset'), t('backup.confirmresetd'), { danger: true }))) return
     // The default config has an empty date; fill it now so the next boot never spoofs a
-    // broken security patch level from it.
-    const r = await exec(`cp ${MODULE}/config.sh ${CONFIG} && . ${MODULE}/utils.sh && update_config_date`)
+    // broken security patch level from it. Done inline (as update_config_date does), since
+    // the WebUI shell cannot source the bash-only utils.sh.
+    const r = await exec(`cp ${MODULE}/config.sh ${CONFIG} && sed -i -e "s/^CURRENT_YEAR=.*/CURRENT_YEAR='$(date +%Y)'/" -e "s/^CURRENT_MONTH=.*/CURRENT_MONTH='$(date +%m)'/" -e "s/^CURRENT_DAY=.*/CURRENT_DAY='$(date +%d)'/" ${CONFIG}`)
     if (r.errno === 0) { await loadConfig(); markPending(); toast(t('backup.resetdone')) }
   })
 }
