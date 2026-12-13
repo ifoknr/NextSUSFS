@@ -40,13 +40,20 @@ NextSUSFS, [NextZygisk](https://github.com/ifoknr/NexTZygisk) and [NextWheel](ht
 
 - KernelSU or a KernelSU fork (KernelSU Next, ReSukiSU, SukiSU Ultra)
 - A kernel patched with **SuSFS v2**. On a kernel without SuSFS the module still installs, and the WebUI tells you the kernel has no SuSFS.
-- Uninstall other SuSFS modules first (susfs4ksu, SuSFS Manager, BRENE). NextSUSFS disables them on install, because only one may run.
+- Only one SuSFS module may run. On install NextSUSFS disables the others it knows (susfs4ksu, SuSFS Manager, BRENE, ReSuSFS); uninstall them afterwards so they cannot be turned back on by mistake.
 
 ## Install
 
 1. Download `NextSUSFS.zip` from [Releases](https://github.com/ifoknr/NextSUSFS/releases/latest).
 2. Install it from your root manager → Modules → Install from storage.
 3. Reboot, then open the module's WebUI.
+
+## Good to know
+
+- **Safe Mode (boot-loop protection).** Each boot counts an attempt, and a completed boot clears it. If 3 boots in a row never complete, the next boot skips all hiding so the device can start, and the WebUI shows a Safe Mode warning with a reboot button. The next normal boot clears it.
+- **Defaults.** Path hiding, the kernel and SELinux options, and the system property, fingerprint, date and security patch spoofing are on after install. Custom ROM, developer and display options are off. Every option is listed in the WebUI, and Backup → Reset puts the defaults back.
+- **Your data.** Settings and lists live in `/data/adb/nextsusfs` (`config.sh` and the `.txt` lists). Boot logs are `log.txt` and `logs.txt` in the same folder (turn on logs in Settings first), also shown on the WebUI's Logs page.
+- **Uninstall.** Removing the module deletes `/data/adb/nextsusfs` (settings, lists, logs) and the `susfs` tool in `/data/adb/ksu/bin`. Export a backup first if you want to keep your settings; it is saved to `Download/NextSUSFS`.
 
 ## The NEXT stack
 

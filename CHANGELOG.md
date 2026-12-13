@@ -1,7 +1,5 @@
 # NextSUSFS changelog
 
-<!-- Each "## vX.Y.Z" section is the release notes and the Telegram post: the Arabic bullets, then a line "**English**" and the same bullets in English. Keep it short (about 760 characters). Commits show IFOKNR only. -->
-
 ## v0.0.19
 - شكل جديد (تصميم 8)، نفس الشكل في أدوات NEXT الثلاث: 13 لون هادي بالفاتح والداكن والأسود، خط ثمانية للعربي، قائمة عايمة، وحركة ناعمة. قوستي أبو النظارة في الواجهة.
 - الواجهة تفتح أسرع: كل القراءات صارت مع بعض، والملصقات أخف.
