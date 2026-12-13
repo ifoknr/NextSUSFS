@@ -655,14 +655,13 @@ update_config_date
 # setpriority, ioprio_get, ioprio_set), which some apps abuse to list the installed/running
 # apps. Needs a SuSFS kernel that supports the priority UID filter; on older kernels the
 # command is simply ignored, so nothing breaks. HMA-OSS covers the userspace side. Off by default.
-if [[ "${config_hide_third_party_apps}" == "1" ]]; then
-	packages=$(cmd package list packages -3 2>/dev/null | awk -F: '{out = out (out ? "," : "") $2} END {print out}')
-	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_priority_uid_filter "${packages}"
-fi
-
-# Hide all apps with uid >= 10000
+# INFO: set_priority_uid_filter replaces the previous list, so the two switches below are
+#         one choice: "all apps with uid >= 10000" already covers the third-party apps.
 if [[ "${config_hide_all_apps_with_uid_10000_and_above}" == "1" ]]; then
 	packages=$(awk '$2 >= 10000 {pkg = pkg (pkg ? "," : "") $1} END {print pkg}' /data/system/packages.list 2>/dev/null)
+	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_priority_uid_filter "${packages}"
+elif [[ "${config_hide_third_party_apps}" == "1" ]]; then
+	packages=$(cmd package list packages -3 2>/dev/null | awk -F: '{out = out (out ? "," : "") $2} END {print out}')
 	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_priority_uid_filter "${packages}"
 fi
 
