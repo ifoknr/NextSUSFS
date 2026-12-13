@@ -45,12 +45,35 @@ jobs:
           echo "VERSION=$prop" >> "$GITHUB_ENV"
           echo "CODE=$(sed -n 's/^versionCode=//p' module/module.prop)" >> "$GITHUB_ENV"
 
+      - name: Check versionCode and changelog
+        if: env.PRE != 'true'
+        run: |
+          # versionCode must go up, or root managers never offer the update
+          old=$(sed -n 's/.*"versionCode": *\([0-9]*\).*/\1/p' update.json)
+          if [ -n "$old" ] && [ "$CODE" -le "$old" ] && [ "$VERSION" != "$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' update.json)" ]; then
+            echo "versionCode $CODE is not above update.json's $old" >&2
+            exit 1
+          fi
+          # the release notes come from this version's CHANGELOG.md section
+          if ! grep -qx "## $VERSION" CHANGELOG.md; then
+            echo "CHANGELOG.md has no \"## $VERSION\" section" >&2
+            exit 1
+          fi
+
       - name: Package
         run: |
           mkdir -p out
           (cd module && zip -qr9 ../out/NextSUSFS.zip . -x '.*')
           cp out/NextSUSFS.zip "out/NextSUSFS-$TAG.zip"
+          # Checksums of the bundled susfs binaries and the zip, published with the release
+          (cd module/tools/susfs_bin && sha256sum * | sed 's|  |  susfs_bin/|') > out/SHA256SUMS
+          (cd out && sha256sum NextSUSFS.zip "NextSUSFS-$TAG.zip") >> out/SHA256SUMS
+          cat out/SHA256SUMS
 
+      # INFO: Each "## vX.Y.Z" section of CHANGELOG.md is the release notes and the Telegram
+      #         post: the Arabic bullets, then a line "**English**" and the same bullets in
+      #         English. Keep it short (about 760 characters). Commits show IFOKNR only.
+      #         (Moved here from the top of CHANGELOG.md, which managers show as is.)
       - name: Write release notes
         run: |
           {
@@ -71,7 +94,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" out/NextSUSFS.zip "out/NextSUSFS-$TAG.zip" \
+          gh release create "$TAG" out/NextSUSFS.zip "out/NextSUSFS-$TAG.zip" out/SHA256SUMS \
             --target "$GITHUB_SHA" --title "NextSUSFS $TAG$([ "$PRE" = true ] && echo ' (test)')" --notes-file notes.md \
             $([ "$PRE" = true ] && echo --prerelease)
 
@@ -93,7 +116,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add update.json
-          git commit -m "chore: update.json for ${TAG}" && git push origin HEAD:main || echo "update.json unchanged"
+          # INFO: Only "nothing to commit" is fine; a rejected push must fail the job, or
+          #         update.json stays old while the run looks green.
+          if git diff --cached --quiet; then
+            echo "update.json unchanged"
+          else
+            git commit -m "chore: update.json for ${TAG}"
+            git push origin HEAD:main
+          fi
 
       # INFO: Releases created with GITHUB_TOKEN do not trigger other workflows, so
       #         telegram-notify.yml never sees them. Post to the channel from here.

@@ -13,7 +13,7 @@ if [[ ! -x "${SUSFS_BIN}" && -f "${PERSISTENT_DIR}/susfs" ]]; then
 	ln -sf "${DEST_BIN_DIR}/susfs" "${DEST_BIN_DIR}/sus"       # For development
 	ln -sf "${DEST_BIN_DIR}/susfs" "${DEST_BIN_DIR}/ksu_susfs" # For compatibility
 fi
-SUSFS_VARIANT=$(${SUSFS_BIN} show variant)
+SUSFS_VARIANT=$(${SUSFS_BIN} show variant 2>/dev/null)
 
 # Load utils
 [[ -e "${MODDIR}/utils.sh" ]] && source "${MODDIR}/utils.sh"
@@ -48,6 +48,14 @@ if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	exit 0
 fi
 
+# INFO: A kernel without SuSFS answers no version. Every SuSFS call below would then fail one
+#         by one in this blocking stage, so point SUSFS_BIN at "false": they return at once
+#         and log nothing. The property steps (resetprop) still run.
+if [[ -z "$(${SUSFS_BIN} show version 2>/dev/null)" ]]; then
+	SUSFS_BIN=false
+	echo "post-fs-data.sh ⚠️ No SuSFS in this kernel: SuSFS steps skipped" >> "${PERSISTENT_DIR}/log.txt"
+fi
+
 # Clean the custom ROM build identity (fingerprint, build strings, product name) here,
 # before zygote starts: apps read android.os.Build values that zygote caches at startup.
 # Custom ROMs only, and only when the user turned it on.
@@ -55,75 +63,6 @@ if [[ "${config_clean_build_identity}" == "1" ]] && grep -q '^type=custom' "${RO
 	clean_build_identity
 	echo "post-fs-data.sh ✅ Cleaned custom ROM build identity" >> "${PERSISTENT_DIR}/log.txt"
 fi
-
-## Important Notes:
-## - The following command can be run at other stages like service.sh, boot-completed.sh etc..,
-## - This module is just an demo showing how to use ksu_susfs tool to commuicate with kernel
-##
-
-#### Spoof the stat of file/directory dynamically, effective only for processes that are marked umounted with uid >= 10000 ####
-## Important Note:
-##  - It is stronly suggested to use dynamically if the target path will be mounted
-# cat <<EOF >/dev/null
-# # First, clone the permission before adding to sus_kstat
-# brene_clone_perm "$MODDIR/hosts" /system/etc/hosts
-
-# # Second, before bind mount your file/directory, use 'add_sus_kstat' to add the path #
-# ${SUSFS_BIN} add_sus_kstat '/system/etc/hosts'
-
-# # Now bind mount or overlay your path #
-# mount -o bind "$MODDIR/hosts" /system/etc/hosts
-
-# # Finally use 'update_sus_kstat' to update the path again for the changed ino and device number #
-# # update_sus_kstat updates ino, but blocks and size are remained the same as current stat #
-# ${SUSFS_BIN} update_sus_kstat '/system/etc/hosts'
-
-# # Or if you want to fully clone the stat value from the original stat, use update_sus_kstat_full_clone instead #
-# #${SUSFS_BIN} update_sus_kstat_full_clone '/system/etc/hosts'
-# EOF
-
-#### Spoof the stat of file/directory statically, effective only for processes that are marked umounted with uid >= 10000 ####
-## Important Note:
-##  - It is suggested to use statically if you don't need to mount anything but simply change the stat of a target path
-# cat <<EOF >/dev/null
-# Usage: ksu_susfs add_sus_kstat_statically </path/of/file_or_directory> \
-#                         <ino> <dev> <nlink> <size> <atime> <atime_nsec> <mtime> <mtime_nsec> <ctime> <ctime_nsec> \
-#                         <blocks> <blksize>
-# ${SUSFS_BIN} add_sus_kstat_statically '/system/framework/services.jar' 'default' 'default' 'default' 'default' '1230768000' '0' '1230768000' '0' '1230768000' '0' 'default' 'default'
-# EOF
-
-#### Redirect opened target path to user-defined path ####
-# Please be reminded the following #
-# 1. Both target_pathname and redirected_pathname must be existed before they can be added to kernel.
-# 2. Users have to take care of the selinux permission for both target_pathname and redirected_pathname by themselves first.
-## Set the permission of the redirected path first ##
-# brene_clone_perm '/data/local/tmp/my_hosts' '/system/etc/hosts'
-## Now add the target path and redirected path with pre-defined uid scheme to kernel ##
-## *Run 'ksu_susfs add_open_redirect' for more details of <uid_scheme> ##
-# ${SUSFS_BIN} add_open_redirect '/system/etc/hosts' '/data/local/tmp/my_hosts' '0'
-
-#### Spoof /proc/cmdline or /proc/bootconfig, effective for all processes ####
-# No root process detects it for now, and this spoofing won't help much actually #
-# /proc/bootconfig #
-# cat <<EOF >/dev/null
-# FAKE_BOOTCONFIG=${MODDIR}/fake_bootconfig.txt
-# cat /proc/bootconfig > ./fake_bootconfig.txt
-# sed -i 's/^androidboot.bootreason.*$/androidboot.bootreason = "reboot"/g' ${FAKE_BOOTCONFIG}
-# sed -i 's/^androidboot.vbmeta.device_state.*$/androidboot.vbmeta.device_state = "locked"/g' ${FAKE_BOOTCONFIG}
-# sed -i 's/^androidboot.verifiedbootstate.*$/androidboot.verifiedbootstate = "green"/g' ${FAKE_BOOTCONFIG}
-# sed -i '/androidboot.verifiedbooterror/d' ${FAKE_BOOTCONFIG}
-# sed -i '/androidboot.verifyerrorpart/d' ${FAKE_BOOTCONFIG}
-# ${SUSFS_BIN} set_cmdline_or_bootconfig ${FAKE_BOOTCONFIG}
-# EOF
-
-# /proc/cmdline #
-# cat <<EOF >/dev/null
-# FAKE_PROC_CMDLINE_FILE=${MODDIR}/fake_proc_cmdline.txt
-# cat /proc/cmdline > ${FAKE_PROC_CMDLINE_FILE}
-# sed -i 's/androidboot.verifiedbootstate=orange/androidboot.verifiedbootstate=green/g' ${FAKE_PROC_CMDLINE_FILE}
-# sed -i 's/androidboot.vbmeta.device_state=unlocked/androidboot.vbmeta.device_state=locked/g' ${FAKE_PROC_CMDLINE_FILE}
-# ${SUSFS_BIN} set_cmdline_or_bootconfig ${FAKE_PROC_CMDLINE_FILE}
-# EOF
 
 # Spoof /proc/cmdline or /proc/bootconfig
 if [[ "${config_spoof_cmdline_or_bootconfig}" == "1" ]]; then

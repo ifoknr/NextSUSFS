@@ -309,28 +309,34 @@ spoof_date_properties() {
 	if_prop_exits_resetprop_n "ro.vendor_dlkm.build.date" "${new_date_value}"
 }
 
-spoof_os_security_patch_level_property() {
-	if [[ "${CURRENT_DAY}" -ge 5 ]]; then
-		if_prop_exits_resetprop_n "ro.build.version.security_patch" "${CURRENT_YEAR}-${CURRENT_MONTH}-01"
-	else
-		if [[ "${CURRENT_MONTH}" -ge 2 ]]; then
-			if_prop_exits_resetprop_n "ro.build.version.security_patch" "${CURRENT_YEAR}-$(printf "%02d" "$((CURRENT_MONTH - 1))")-01"
-		else
-			if_prop_exits_resetprop_n "ro.build.version.security_patch" "$((CURRENT_YEAR - 1))-12-01"
+# Last month's (or this month's, from the 5th) patch date as YYYY-MM, from the date that
+# update_config_date stored. Prints nothing when the date is missing or not a number (a
+# config just reset from the defaults has CURRENT_YEAR=''), so the callers skip the spoof
+# instead of writing a broken value such as "-1-12-01".
+patch_year_month() {
+	local year=${CURRENT_YEAR} month=${CURRENT_MONTH#0} day=${CURRENT_DAY#0}
+	case "${year}${month}${day}" in '' | *[!0-9]*) return ;; esac
+	[[ -z "${year}" || -z "${month}" || -z "${day}" ]] && return
+	if [[ "${day}" -lt 5 ]]; then
+		month=$((month - 1))
+		if [[ "${month}" -lt 1 ]]; then
+			month=12
+			year=$((year - 1))
 		fi
 	fi
+	printf '%s-%02d' "${year}" "${month}"
+}
+
+spoof_os_security_patch_level_property() {
+	local ym
+	ym=$(patch_year_month)
+	[[ -n "${ym}" ]] && if_prop_exits_resetprop_n "ro.build.version.security_patch" "${ym}-01"
 }
 
 spoof_vendor_security_patch_level_property() {
-	if [[ "${CURRENT_DAY}" -ge 5 ]]; then
-		if_prop_exits_resetprop_n "ro.vendor.build.security_patch" "${CURRENT_YEAR}-${CURRENT_MONTH}-05"
-	else
-		if [[ "${CURRENT_MONTH}" -ge 2 ]]; then
-			if_prop_exits_resetprop_n "ro.vendor.build.security_patch" "${CURRENT_YEAR}-$(printf "%02d" "$((CURRENT_MONTH - 1))")-05"
-		else
-			if_prop_exits_resetprop_n "ro.vendor.build.security_patch" "$((CURRENT_YEAR - 1))-12-05"
-		fi
-	fi
+	local ym
+	ym=$(patch_year_month)
+	[[ -n "${ym}" ]] && if_prop_exits_resetprop_n "ro.vendor.build.security_patch" "${ym}-05"
 }
 
 update_config_date() {

@@ -1,6 +1,16 @@
 # NextSUSFS changelog
 
-<!-- Each "## vX.Y.Z" section is the release notes and the Telegram post: the Arabic bullets, then a line "**English**" and the same bullets in English. Keep it short (about 760 characters). Commits show IFOKNR only. -->
+## v0.0.20
+- إصلاح: تاريخ التصحيح الأمني ما يخرب بعد الرجوع للإعدادات الافتراضية، وشهر 8 و9 صاروا يتحسبون صح.
+- إصلاح: إعادة التشغيل مرتين قبل فتح القفل ما عادت تشغّل الوضع الآمن.
+- الواجهة تعرف إذا ركّبت نواة فيها SuSFS بعد التثبيت، وتقول إذا الحفظ فشل.
+- أسرع: الرئيسية والأدوات تقرأ كل شي بأمر واحد، ونواة بدون SuSFS تتخطى أوامره.
+
+**English**
+- Fix: the security patch date no longer breaks after a reset, and August/September are computed right.
+- Fix: two reboots before unlocking no longer trigger Safe Mode.
+- The WebUI notices a SuSFS kernel flashed after install, and says when a save fails.
+- Faster: Home and Tools read everything in one command; a kernel without SuSFS skips its calls.
 
 ## v0.0.19
 - شكل جديد (تصميم 8)، نفس الشكل في أدوات NEXT الثلاث: 13 لون هادي بالفاتح والداكن والأسود، خط ثمانية للعربي، قائمة عايمة، وحركة ناعمة. قوستي أبو النظارة في الواجهة.

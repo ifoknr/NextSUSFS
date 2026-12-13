@@ -259,6 +259,9 @@ async function loadVersion() {
 /* ---------- home ---------- */
 function heroState() {
   const { state, version } = kernel
+  // The live version wins over the saved state, which can be from an older boot
+  if (version.startsWith('v2')) return { cls: 'ok', title: t('mode.working'), desc: t('home.active') }
+  if (version.startsWith('v1')) return { cls: 'warn', title: t('mode.old'), desc: t('desc.old') }
   if (state === 'no_kernel' || (!version && state !== 'ok')) return { cls: 'err', title: t('mode.nokernel'), desc: t('desc.nokernel') }
   if (state === 'old' || version.startsWith('v1')) return { cls: 'warn', title: t('mode.old'), desc: t('desc.old') }
   if (version.startsWith('v2')) return { cls: 'ok', title: t('mode.working'), desc: t('home.active') }
@@ -269,12 +272,30 @@ let deviceRows = []
 /* INFO: Home's own reads do not depend on the config or the kernel state, so refresh()
            starts them together with those reads; renderHome() then uses that pass. */
 let homeData = null
-function readHomeData() {
-  // read device props, SuSFS variant, SELinux mode and every custom list in one pass
+const HOME_CMDS = [
+  'getprop ro.product.manufacturer', 'getprop ro.product.model', 'getprop ro.build.version.release',
+  'getprop ro.build.version.sdk', 'getprop ro.product.cpu.abi', 'uname -r',
+  'getprop ro.build.version.security_patch', 'susfs show variant', 'getenforce',
+]
+/* INFO: Device props, SuSFS variant, SELinux mode, the Safe Mode marker and every custom
+           list's line count come from one shell, one value per line, instead of about 20
+           commands. Without a root shell (browser preview) it falls back to one read each. */
+async function readHomeData() {
+  const script = [
+    ...HOME_CMDS.map((c) => `echo "$(${c} 2>/dev/null | head -n 1)"`),
+    `[ -e ${DATA}/safe_mode ] && echo 1 || echo 0`,
+    ...LISTS.map((l) => `f=${DATA}/${l.file}; if [ -f "$f" ]; then awk '!/^[[:space:]]*(#|$)/ {n++} END {print n + 0}' "$f"; else echo 0; fi`),
+  ].join('\n')
+  const lines = (await exec(script)).stdout?.replace(/\n$/, '').split('\n') || []
+  if (lines.length === HOME_CMDS.length + 1 + LISTS.length) {
+    return [
+      ...lines.slice(0, HOME_CMDS.length).map((s) => s.trim()),
+      lines[HOME_CMDS.length].trim() === '1',
+      ...lines.slice(HOME_CMDS.length + 1).map((s) => parseInt(s, 10) || 0),
+    ]
+  }
   return Promise.all([
-    out('getprop ro.product.manufacturer'), out('getprop ro.product.model'), out('getprop ro.build.version.release'),
-    out('getprop ro.build.version.sdk'), out('getprop ro.product.cpu.abi'), out('uname -r'),
-    out('getprop ro.build.version.security_patch'), out('susfs show variant'), out('getenforce'),
+    ...HOME_CMDS.map((c) => out(c)),
     exists(`${DATA}/safe_mode`),
     ...LISTS.map((l) => out(`cat ${DATA}/${l.file} 2>/dev/null`).then(countLines)),
   ])
@@ -447,7 +468,7 @@ function bindSwitches(root) {
     input.addEventListener('change', async () => {
       kitHaptic()
       const ok = await setConfig(input.getAttribute('data-key'), input.checked ? '1' : '0')
-      if (!ok) input.checked = !input.checked
+      if (!ok) { input.checked = !input.checked; toast(t('save.failed')) }
     })
   })
 }
@@ -493,7 +514,7 @@ function renderConfigPage(page) {
     const v = input.value.trim()
     if (!item.pattern.test(v)) { kitFieldError(field, t('text.invalid')); toast(t('text.invalid')); return }
     kitFieldError(field, '')
-    if (await setConfig(key, v, true)) toast(t('pending.title'))
+    toast(t((await setConfig(key, v, true)) ? 'pending.title' : 'save.failed'))
   }))
   body.querySelectorAll('[data-text]').forEach((input) => input.addEventListener('input', () => kitFieldError(input.closest('.kit-field'), '')))
 }
@@ -609,13 +630,17 @@ async function renderBackupPage() {
     // lines must pass the editor's checks. A redirect target must live under /data/adb:
     // its owner, mode and SELinux label are changed to match the file it stands in for.
     const saved = await out(`cat ${BACKUP}/config.sh 2>/dev/null`)
+    // All accepted keys are written with one sed call instead of one shell per key. The
+    // values passed the checks below, so they hold no quotes, |, $, ` or backslash.
+    const edits = []
     for (const line of saved.split('\n')) {
       const m = line.trim().match(/^(config_[a-z0-9_]+)=(.*)$/)
       if (!m || !(m[1] in cfg)) continue
       const quoted = m[2].match(/^'([A-Za-z0-9._+:#\- ]{0,96})'$/)
-      if (/^[01]$/.test(m[2])) await setConfig(m[1], m[2])
-      else if (quoted) await setConfig(m[1], quoted[1], true)
+      if (/^[01]$/.test(m[2])) edits.push(`-e "s|^${m[1]}=.*|${m[1]}=${m[2]}|"`)
+      else if (quoted) edits.push(`-e "s|^${m[1]}=.*|${m[1]}='${quoted[1]}'|"`)
     }
+    if (edits.length) await exec(`sed -i ${edits.join(' ')} ${CONFIG}`)
     for (const l of LISTS) {
       const text = await out(`cat ${BACKUP}/${l.file} 2>/dev/null`)
       if (!text.trim()) continue
@@ -633,7 +658,10 @@ async function renderBackupPage() {
   })
   $('act_reset').addEventListener('click', async () => {
     if (!(await confirmBox(t('backup.confirmreset'), t('backup.confirmresetd'), { danger: true }))) return
-    const r = await exec(`cp ${MODULE}/config.sh ${CONFIG}`)
+    // The default config has an empty date; fill it now so the next boot never spoofs a
+    // broken security patch level from it. Done inline (as update_config_date does), since
+    // the WebUI shell cannot source the bash-only utils.sh.
+    const r = await exec(`cp ${MODULE}/config.sh ${CONFIG} && sed -i -e "s/^CURRENT_YEAR=.*/CURRENT_YEAR='$(date +%Y)'/" -e "s/^CURRENT_MONTH=.*/CURRENT_MONTH='$(date +%m)'/" -e "s/^CURRENT_DAY=.*/CURRENT_DAY='$(date +%d)'/" ${CONFIG}`)
     if (r.errno === 0) { await loadConfig(); markPending(); toast(t('backup.resetdone')) }
   })
 }
@@ -646,11 +674,12 @@ async function renderBackupPage() {
 const ROM_RE = Object.keys(ROM_NAMES).join('|') + '|lineage|crdroid|evolution|test-keys|userdebug'
 
 async function scanChecks() {
-  const fp = await out('getprop ro.build.fingerprint')
-  // INFO: The count is not used; the command is kept as it was.
-  await out(`resetprop 2>/dev/null | grep -icE '\\[(ro\\.(modversion|[a-z_]*\\.?build\\.(fingerprint|description|flavor)))' ; true`)
-  const romNamed = await out(`resetprop 2>/dev/null | grep -iE '${ROM_RE}' | grep -ivE 'fingerprint|description|flavor|display|incremental' | head -1`)
-  const dbgExists = await exists('/debug_ramdisk')
+  // The three reads are independent, so they go out at once
+  const [fp, romNamed, dbgExists] = await Promise.all([
+    out('getprop ro.build.fingerprint'),
+    out(`resetprop 2>/dev/null | grep -iE '${ROM_RE}' | grep -ivE 'fingerprint|description|flavor|display|incremental' | head -1`),
+    exists('/debug_ramdisk'),
+  ])
 
   const checks = []
   // 1) build fingerprint (live)
@@ -778,31 +807,44 @@ function renderToolsSkeleton() {
 }
 
 let toolsRendered = false
+/* INFO: One shell checks every row (about 40), instead of 1 to 3 commands per row. Each row
+           prints "<section>:<row> <state> <module name>": state is i (installed), d
+           (disabled) or n (not installed). Ids and packages are constants from TOOL_SECTIONS. */
+function toolsScript() {
+  return TOOL_SECTIONS.flatMap((s) => s.rows.map((r, i) => {
+    const id = `${s.id}:${i}`
+    if (r.app) return `pm path ${r.app} >/dev/null 2>&1 && echo "${id} i" || echo "${id} n"`
+    if (!r.module) return ''
+    const d = `/data/adb/modules/${r.module}`
+    return `if [ -e ${d} ]; then s=i; [ -e ${d}/disable ] && s=d; echo "${id} $s $(sed -n 's/^name=//p' ${d}/module.prop 2>/dev/null | head -n 1)"; else echo "${id} n"; fi`
+  })).filter(Boolean).join('\n')
+}
 async function renderTools() {
   if (!toolsRendered) { renderToolsSkeleton(); toolsRendered = true }
-  await Promise.all(TOOL_SECTIONS.flatMap((s) => s.rows.map(async (r, i) => {
+  const states = {}
+  for (const line of (await out(toolsScript())).split('\n')) {
+    const [id, state = 'n', ...name] = line.trim().split(' ')
+    if (id) states[id] = { state, name: name.join(' ').trim() }
+  }
+  TOOL_SECTIONS.forEach((s) => s.rows.forEach((r, i) => {
     const cell = document.querySelector(`[data-status="${s.id}:${i}"]`)
     if (!cell) return
+    const { state, name } = states[`${s.id}:${i}`] || { state: 'n', name: '' }
+    const installed = state !== 'n'
     if (r.app) {
-      const installed = (await exec(`pm path ${r.app}`)).errno === 0
       cell.innerHTML = installed
         ? `<button type="button" class="kit-btn kit-btn--tonal" data-open="${r.app}">${esc(t('tools.open'))}</button>`
         : `<span class="kit-badge is-mute">${esc(t('tools.notinstalled'))}</span>`
       return
     }
-    const installed = await exists(`/data/adb/modules/${r.module}`)
-    const disabled = installed && await exists(`/data/adb/modules/${r.module}/disable`)
     // some modules share an id (AlwaysStrong uses tricky_store), so check the name too
-    const name = installed && r.want
-      ? ((await out(`cat /data/adb/modules/${r.module}/module.prop`)).split('\n').find((l) => l.startsWith('name='))?.slice(5).trim() || '')
-      : ''
     let text, tone
     if (!installed) { text = t('tools.notinstalled'); tone = 'mute' }
     else if (r.want && !name.toLowerCase().includes(r.want.toLowerCase())) { text = t('tools.other'); tone = 'err' }
-    else if (disabled) { text = t('tools.disabled'); tone = 'mute' }
+    else if (state === 'd') { text = t('tools.disabled'); tone = 'mute' }
     else { text = t('tools.installed'); tone = s.conflict ? 'err' : 'ok' }
     cell.innerHTML = `<span class="kit-badge ${TONE[tone]}">${esc(text)}</span>`
-  })))
+  }))
 }
 
 /* ---------- settings ---------- */

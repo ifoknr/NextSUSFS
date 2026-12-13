@@ -29,19 +29,28 @@ if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	${KSU_BIN} module config set override.description "[Status: Safe Mode ⚠️ hiding skipped | Kernel: ${kernel_version} | SuSFS: ${susfs_version:-none}] NextSUSFS" 2>/dev/null
 	if [[ "${susfs_version}" == "v2"* ]]; then
 		echo "working" > "${PERSISTENT_DIR}/status"
+		echo "ok" > "${PERSISTENT_DIR}/kernel_state"
 	elif [[ "${susfs_version}" == "v1"* ]]; then
 		echo "old" > "${PERSISTENT_DIR}/status"
+		echo "old" > "${PERSISTENT_DIR}/kernel_state"
 	else
 		echo "no_kernel" > "${PERSISTENT_DIR}/status"
+		echo "no_kernel" > "${PERSISTENT_DIR}/kernel_state"
 	fi
 	exit 0
 fi
 
+# Boot-loop protection: reaching boot-completed means this boot succeeded, so clear the
+# attempt counter and any stale Safe Mode marker now. Doing it at the end meant waiting for
+# the first unlock (storage wait below), so two reboots without unlocking tripped Safe Mode.
+echo 0 > "${PERSISTENT_DIR}/boot_attempts"
+rm -f "${PERSISTENT_DIR}/safe_mode"
+
 # Update Description
 susfs_total_features=10
 susfs_variant=$(${SUSFS_BIN} show variant 2>/dev/null)
-susfs_version=$(${SUSFS_BIN} show version)
-susfs_features_number=$(${SUSFS_BIN} show enabled_features | wc -l)
+susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
+susfs_features_number=$(${SUSFS_BIN} show enabled_features 2>/dev/null | wc -l)
 kernel_version=$(cat /proc/version | awk '{print $3}' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')
 if [[ "${susfs_version}" == "v2"* ]]; then
 	status="Active ✅"
@@ -51,6 +60,9 @@ else
 	status="No SuSFS in kernel ❌"
 fi
 ${KSU_BIN} module config set override.description "[Status: ${status} | Kernel: ${kernel_version} | SuSFS: ${susfs_version:-none}${susfs_variant:+ (${susfs_variant})} | Features: ${susfs_features_number}/${susfs_total_features}] NextSUSFS"
+
+# No SuSFS in this kernel: make the SuSFS calls below no-ops (see post-fs-data.sh).
+[[ -z "${susfs_version}" ]] && SUSFS_BIN=false
 
 # SU Compat
 if [[ "${config_su_compat}" == "1" ]]; then
@@ -554,38 +566,6 @@ if [[ -e "${PERSISTENT_DIR}/custom_sus_path_uid_filter.txt" ]]; then
 	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_sus_path_uid_filter "${packages}"
 fi
 
-#### Hide the mmapped real file from various maps in /proc/self/, effective only for processes that are marked umounted with uid >= 10000 ####
-## - *Please note that it is better to do it in boot-completed starge
-##   Since some target path may be mounted by ksu, and make sure the
-##   target path has the same dev number as the one in global mnt ns,
-##   otherwise the sus map flag won't be seen on the umounted proocess.
-## - *Besides, if the source files get umounted and stay only in like zygote's memory maps,
-##   then it will not work as well since sus_map checks for real file's inode.
-## - To debug the namespace issue, users can do this in a root shell:
-##   1. Find the pid and uid of a opened umounted app by running
-##      ps -enf | grep myapp
-##   2. cat /proc/<pid_of_myapp>/maps | grep "<added/sus_map/path>"'
-##   3. In other root shell, run
-##      cat /proc/1/mountinfo | grep "<added/sus_map/path>"'
-##   4. Finally compare the dev number with both output and see if they are consistent,
-##      if so, then it should be working, but if not, then the added sus_map path
-##      is probably not working, and you have to find out which mnt ns the dev number
-##      from step 2 belongs to, and add the path from that mnt ns:
-##         busybox nsenter -t <pid_of_mnt_ns_the_target_dev_number_belongs_to> -m ksu_susfs add_sus_map <target_path>
-## Hide some zygisk modules ##
-# brene_sus_map /data/adb/modules/my_module/zygisk/arm64-v8a.so
-
-#### Adding sus mounts to umount list via built-in KernelSU kernel umount (not via add_try_umount from old susfs) ####
-# cat <<EOF >/dev/null
-# ## Don't forget to notify KernelSU that all ksu modules all mounted and ready ##
-# /data/adb/ksu/bin/ksud kernel notify-module-mounted
-
-# ## This is just an example to add the sus mounts to kernel umount ##
-# if [ ! -f "/data/adb/susfs_no_auto_add_kernel_umount" ]; then
-# 	cat /proc/1/mountinfo | grep -E "^2[0-9]{9,} .*$|KSU" | awk '{print $5}' | while read -r LINE; do /data/adb/ksu/bin/ksud kernel umount add --flags 2 "${LINE}" 2>/dev/null; done
-# fi
-# EOF
-
 # Hide framework-res.apk
 if [[ "${config_hide_framework_res_apk}" == "1" ]]; then
 	find /system -iname "*framework-res.apk" | while read -r path; do
@@ -646,32 +626,31 @@ update_config_date
 # setpriority, ioprio_get, ioprio_set), which some apps abuse to list the installed/running
 # apps. Needs a SuSFS kernel that supports the priority UID filter; on older kernels the
 # command is simply ignored, so nothing breaks. HMA-OSS covers the userspace side. Off by default.
-if [[ "${config_hide_third_party_apps}" == "1" ]]; then
-	packages=$(cmd package list packages -3 2>/dev/null | awk -F: '{out = out (out ? "," : "") $2} END {print out}')
-	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_priority_uid_filter "${packages}"
-fi
-
-# Hide all apps with uid >= 10000
+# INFO: set_priority_uid_filter replaces the previous list, so the two switches below are
+#         one choice: "all apps with uid >= 10000" already covers the third-party apps.
 if [[ "${config_hide_all_apps_with_uid_10000_and_above}" == "1" ]]; then
 	packages=$(awk '$2 >= 10000 {pkg = pkg (pkg ? "," : "") $1} END {print pkg}' /data/system/packages.list 2>/dev/null)
+	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_priority_uid_filter "${packages}"
+elif [[ "${config_hide_third_party_apps}" == "1" ]]; then
+	packages=$(cmd package list packages -3 2>/dev/null | awk -F: '{out = out (out ? "," : "") $2} END {print out}')
 	[[ -n "${packages}" ]] && ${SUSFS_BIN} set_priority_uid_filter "${packages}"
 fi
 
 # INFO: Publish a simple status NextWheel and NextZygisk can read, so they can show
 #         NextSUSFS by name and whether it is actually working in this kernel.
+#         kernel_state (read by the WebUI) is refreshed too: it was only written at install,
+#         so flashing a SuSFS kernel later kept showing "no SuSFS".
 susfs_ver=$(${SUSFS_BIN} show version 2>/dev/null)
 if [[ "${susfs_ver}" == "v2"* ]]; then
 	echo "working" > "${PERSISTENT_DIR}/status"
+	echo "ok" > "${PERSISTENT_DIR}/kernel_state"
 elif [[ "${susfs_ver}" == "v1"* ]]; then
 	echo "old" > "${PERSISTENT_DIR}/status"
+	echo "old" > "${PERSISTENT_DIR}/kernel_state"
 else
 	echo "no_kernel" > "${PERSISTENT_DIR}/status"
+	echo "no_kernel" > "${PERSISTENT_DIR}/kernel_state"
 fi
-
-# Boot-loop protection: a normal boot reached the end, so clear the attempt counter and
-# remove any stale Safe Mode marker left by an earlier recovered boot loop.
-echo 0 > "${PERSISTENT_DIR}/boot_attempts"
-rm -f "${PERSISTENT_DIR}/safe_mode"
 
 if [[ "${config_brene_logs}" == "1" ]]; then
 	echo "boot-completed.sh ✅" >> "${PERSISTENT_DIR}/log.txt"

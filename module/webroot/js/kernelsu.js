@@ -29,13 +29,20 @@ function dev(command) {
   return Promise.resolve({ errno: 0, stdout: '', stderr: '' })
 }
 
+/* INFO: A command that never answers (a hung shell, a manager bug) resolved nothing, so the
+           loading screen stayed forever. After EXEC_TIMEOUT it resolves as failed (errno 124,
+           like timeout(1)); a late answer is then ignored. */
+const EXEC_TIMEOUT = 15000
 export function exec(command, options = {}) {
   if (typeof ksu === 'undefined') return dev(command)
   return new Promise((resolve) => {
     const cb = `exec_cb_${Date.now()}_${Math.random().toString(36).slice(2)}`
-    window[cb] = (errno, stdout, stderr) => { resolve({ errno, stdout, stderr }); delete window[cb] }
+    let timer = 0
+    const done = (r) => { clearTimeout(timer); window[cb] = () => { delete window[cb] }; resolve(r) }
+    window[cb] = (errno, stdout, stderr) => { done({ errno, stdout, stderr }); delete window[cb] }
+    timer = setTimeout(() => done({ errno: 124, stdout: '', stderr: 'timeout' }), EXEC_TIMEOUT)
     try { ksu.exec(command, JSON.stringify(options), cb) }
-    catch (e) { resolve({ errno: 1, stdout: '', stderr: String(e) }); delete window[cb] }
+    catch (e) { done({ errno: 1, stdout: '', stderr: String(e) }); delete window[cb] }
   })
 }
 
