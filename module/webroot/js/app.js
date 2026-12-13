@@ -633,7 +633,9 @@ async function renderBackupPage() {
   })
   $('act_reset').addEventListener('click', async () => {
     if (!(await confirmBox(t('backup.confirmreset'), t('backup.confirmresetd'), { danger: true }))) return
-    const r = await exec(`cp ${MODULE}/config.sh ${CONFIG}`)
+    // The default config has an empty date; fill it now so the next boot never spoofs a
+    // broken security patch level from it.
+    const r = await exec(`cp ${MODULE}/config.sh ${CONFIG} && . ${MODULE}/utils.sh && update_config_date`)
     if (r.errno === 0) { await loadConfig(); markPending(); toast(t('backup.resetdone')) }
   })
 }
