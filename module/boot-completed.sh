@@ -37,6 +37,12 @@ if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	exit 0
 fi
 
+# Boot-loop protection: reaching boot-completed means this boot succeeded, so clear the
+# attempt counter and any stale Safe Mode marker now. Doing it at the end meant waiting for
+# the first unlock (storage wait below), so two reboots without unlocking tripped Safe Mode.
+echo 0 > "${PERSISTENT_DIR}/boot_attempts"
+rm -f "${PERSISTENT_DIR}/safe_mode"
+
 # Update Description
 susfs_total_features=10
 susfs_variant=$(${SUSFS_BIN} show variant 2>/dev/null)
@@ -667,11 +673,6 @@ elif [[ "${susfs_ver}" == "v1"* ]]; then
 else
 	echo "no_kernel" > "${PERSISTENT_DIR}/status"
 fi
-
-# Boot-loop protection: a normal boot reached the end, so clear the attempt counter and
-# remove any stale Safe Mode marker left by an earlier recovered boot loop.
-echo 0 > "${PERSISTENT_DIR}/boot_attempts"
-rm -f "${PERSISTENT_DIR}/safe_mode"
 
 if [[ "${config_brene_logs}" == "1" ]]; then
 	echo "boot-completed.sh ✅" >> "${PERSISTENT_DIR}/log.txt"
