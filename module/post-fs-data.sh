@@ -13,7 +13,7 @@ if [[ ! -x "${SUSFS_BIN}" && -f "${PERSISTENT_DIR}/susfs" ]]; then
 	ln -sf "${DEST_BIN_DIR}/susfs" "${DEST_BIN_DIR}/sus"       # For development
 	ln -sf "${DEST_BIN_DIR}/susfs" "${DEST_BIN_DIR}/ksu_susfs" # For compatibility
 fi
-SUSFS_VARIANT=$(${SUSFS_BIN} show variant)
+SUSFS_VARIANT=$(${SUSFS_BIN} show variant 2>/dev/null)
 
 # Load utils
 [[ -e "${MODDIR}/utils.sh" ]] && source "${MODDIR}/utils.sh"
@@ -46,6 +46,14 @@ if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	echo "${boot_attempts}" > "${PERSISTENT_DIR}/safe_mode"
 	echo "post-fs-data.sh ⏭️ Safe Mode (boot attempt ${boot_attempts}): hiding skipped this boot" >> "${PERSISTENT_DIR}/log.txt"
 	exit 0
+fi
+
+# INFO: A kernel without SuSFS answers no version. Every SuSFS call below would then fail one
+#         by one in this blocking stage, so point SUSFS_BIN at "false": they return at once
+#         and log nothing. The property steps (resetprop) still run.
+if [[ -z "$(${SUSFS_BIN} show version 2>/dev/null)" ]]; then
+	SUSFS_BIN=false
+	echo "post-fs-data.sh ⚠️ No SuSFS in this kernel: SuSFS steps skipped" >> "${PERSISTENT_DIR}/log.txt"
 fi
 
 # Clean the custom ROM build identity (fingerprint, build strings, product name) here,

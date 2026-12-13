@@ -49,8 +49,8 @@ rm -f "${PERSISTENT_DIR}/safe_mode"
 # Update Description
 susfs_total_features=10
 susfs_variant=$(${SUSFS_BIN} show variant 2>/dev/null)
-susfs_version=$(${SUSFS_BIN} show version)
-susfs_features_number=$(${SUSFS_BIN} show enabled_features | wc -l)
+susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
+susfs_features_number=$(${SUSFS_BIN} show enabled_features 2>/dev/null | wc -l)
 kernel_version=$(cat /proc/version | awk '{print $3}' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')
 if [[ "${susfs_version}" == "v2"* ]]; then
 	status="Active ✅"
@@ -60,6 +60,9 @@ else
 	status="No SuSFS in kernel ❌"
 fi
 ${KSU_BIN} module config set override.description "[Status: ${status} | Kernel: ${kernel_version} | SuSFS: ${susfs_version:-none}${susfs_variant:+ (${susfs_variant})} | Features: ${susfs_features_number}/${susfs_total_features}] NextSUSFS"
+
+# No SuSFS in this kernel: make the SuSFS calls below no-ops (see post-fs-data.sh).
+[[ -z "${susfs_version}" ]] && SUSFS_BIN=false
 
 # SU Compat
 if [[ "${config_su_compat}" == "1" ]]; then
