@@ -259,6 +259,9 @@ async function loadVersion() {
 /* ---------- home ---------- */
 function heroState() {
   const { state, version } = kernel
+  // The live version wins over the saved state, which can be from an older boot
+  if (version.startsWith('v2')) return { cls: 'ok', title: t('mode.working'), desc: t('home.active') }
+  if (version.startsWith('v1')) return { cls: 'warn', title: t('mode.old'), desc: t('desc.old') }
   if (state === 'no_kernel' || (!version && state !== 'ok')) return { cls: 'err', title: t('mode.nokernel'), desc: t('desc.nokernel') }
   if (state === 'old' || version.startsWith('v1')) return { cls: 'warn', title: t('mode.old'), desc: t('desc.old') }
   if (version.startsWith('v2')) return { cls: 'ok', title: t('mode.working'), desc: t('home.active') }

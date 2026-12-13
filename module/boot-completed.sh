@@ -29,10 +29,13 @@ if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	${KSU_BIN} module config set override.description "[Status: Safe Mode ⚠️ hiding skipped | Kernel: ${kernel_version} | SuSFS: ${susfs_version:-none}] NextSUSFS" 2>/dev/null
 	if [[ "${susfs_version}" == "v2"* ]]; then
 		echo "working" > "${PERSISTENT_DIR}/status"
+		echo "ok" > "${PERSISTENT_DIR}/kernel_state"
 	elif [[ "${susfs_version}" == "v1"* ]]; then
 		echo "old" > "${PERSISTENT_DIR}/status"
+		echo "old" > "${PERSISTENT_DIR}/kernel_state"
 	else
 		echo "no_kernel" > "${PERSISTENT_DIR}/status"
+		echo "no_kernel" > "${PERSISTENT_DIR}/kernel_state"
 	fi
 	exit 0
 fi
@@ -665,13 +668,18 @@ fi
 
 # INFO: Publish a simple status NextWheel and NextZygisk can read, so they can show
 #         NextSUSFS by name and whether it is actually working in this kernel.
+#         kernel_state (read by the WebUI) is refreshed too: it was only written at install,
+#         so flashing a SuSFS kernel later kept showing "no SuSFS".
 susfs_ver=$(${SUSFS_BIN} show version 2>/dev/null)
 if [[ "${susfs_ver}" == "v2"* ]]; then
 	echo "working" > "${PERSISTENT_DIR}/status"
+	echo "ok" > "${PERSISTENT_DIR}/kernel_state"
 elif [[ "${susfs_ver}" == "v1"* ]]; then
 	echo "old" > "${PERSISTENT_DIR}/status"
+	echo "old" > "${PERSISTENT_DIR}/kernel_state"
 else
 	echo "no_kernel" > "${PERSISTENT_DIR}/status"
+	echo "no_kernel" > "${PERSISTENT_DIR}/kernel_state"
 fi
 
 if [[ "${config_brene_logs}" == "1" ]]; then
