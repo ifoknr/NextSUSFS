@@ -376,7 +376,9 @@ brene_clean_redirect() {
 	[[ -r "${path}" ]] || return
 	grep -iqE "${names}" "${path}" || return
 
-	file_name=$(basename "${path}")
+	# Basename alone collides: system and vendor both have ueventd.rc, and the last
+	# copy would replace the earlier redirect. The full path keeps each file its own copy.
+	file_name=$(printf '%s' "${path}" | tr '/' '_')
 	fake="${PERSISTENT_DIR}/fake_files/${file_name}"
 	[[ -d "${PERSISTENT_DIR}/fake_files" ]] || mkdir -p "${PERSISTENT_DIR}/fake_files"
 
@@ -427,4 +429,82 @@ brene_sus_kstat() {
 	if ${SUSFS_BIN} add_sus_kstat_statically "$1" 'default' 'default' 'default' 'default' '1230768000' '0' '1230768000' '0' '1230768000' '0' 'default' 'default' && [[ "${config_brene_logs}" == "1" ]]; then
 		echo "[sus_kstat]: $1" >> "${PERSISTENT_DIR}/logs.txt"
 	fi
+}
+
+# Walk the given roots once. The installer runs this file with a plain shell, so this
+# stays free of bash arrays. Arguments:
+#   scan_paths <id> <1 to cache, 0 to always walk> <extra find args or empty> <kind> <roots...>
+# kind is rom, policy, rc, or policy_rc.
+# A cached walk is reused until the build fingerprint or the module version changes.
+# /data is not cached: files appear there without a fingerprint change. A failed walk
+# is not cached, and the error is appended to the boot log instead of stopping the boot.
+scan_paths() {
+	local id=$1 use_cache=$2 extra=$3 kind=$4
+	shift 4
+	local fp ver key cache body rc=0 roots="" r pred="" name first=1
+	for r in "$@"; do
+		[ -d "${r}" ] && roots="${roots} ${r}"
+	done
+	roots=${roots# }
+	[ -n "${roots}" ] || return 0
+	mkdir -p "${PERSISTENT_DIR}" 2>/dev/null || return 0
+
+	if [ -s "${PERSISTENT_DIR}/scan_fp" ]; then
+		fp=$(head -n 1 "${PERSISTENT_DIR}/scan_fp")
+	else
+		fp=$(resetprop ro.build.fingerprint 2>/dev/null || true)
+	fi
+	ver=$(sed -n 's/^version=//p' "${MODDIR}/module.prop" 2>/dev/null || true)
+	key="${fp}|${ver}|${id}"
+	cache="${PERSISTENT_DIR}/scan_${id}.txt"
+	if [ "${use_cache}" = 1 ] && [ -n "${fp}" ] && [ -f "${cache}" ] && [ "$(head -n 1 "${cache}" 2>/dev/null)" = "#key=${key}" ]; then
+		tail -n +2 "${cache}"
+		return 0
+	fi
+
+	body="${cache}.body"
+	case "${kind}" in
+		rom)
+			for name in $(printf '%s' "${CUSTOM_ROM_NAMES}" | tr '|' ' '); do
+				if [ "${first}" -eq 1 ]; then
+					pred="-iname '*${name}*'"
+					first=0
+				else
+					pred="${pred} -o -iname '*${name}*'"
+				fi
+			done
+			# Names are fixed letters. Roots have no spaces. The quotes stop the shell
+			# from expanding the name patterns before find sees them.
+			# shellcheck disable=SC2086
+			eval "find ${roots} ${extra} \\( ${pred} \\) -print" > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
+			;;
+		policy)
+			# shellcheck disable=SC2086
+			eval "find ${roots} \\( -iname '*sepolicy.cil' -o -iname '*file_contexts' \\) -print" > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
+			;;
+		rc)
+			# shellcheck disable=SC2086
+			eval "find ${roots} -iname '*.rc' -print" > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
+			;;
+		policy_rc)
+			# shellcheck disable=SC2086
+			eval "find ${roots} \\( -iname '*sepolicy.cil' -o -iname '*file_contexts' -o -iname '*.rc' \\) -print" > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
+			;;
+		*)
+			echo "scan ${id}: unknown kind ${kind}" >> "${PERSISTENT_DIR}/log.txt"
+			return 0
+			;;
+	esac
+	if [ "${rc}" -ne 0 ]; then
+		echo "scan ${id}: walk failed, not cached" >> "${PERSISTENT_DIR}/log.txt"
+		use_cache=0
+	fi
+	if [ "${use_cache}" = 1 ] && [ -n "${fp}" ]; then
+		{
+			echo "#key=${key}"
+			cat "${body}"
+		} > "${cache}.tmp" && mv "${cache}.tmp" "${cache}"
+	fi
+	cat "${body}"
+	rm -f "${body}" "${cache}.tmp"
 }

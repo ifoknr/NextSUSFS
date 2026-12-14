@@ -15,26 +15,30 @@ CUSTOM_ROM_NAMES="lineage|infinity|evolution|crdroid|mistos|axion|pixelos|rising
 
 # INFO: Boot-loop protection (Safe Mode). Reaching boot-completed means this boot
 #         succeeded. If post-fs-data had hit the attempt limit it skipped all hiding this
-#         boot; detect that here (counter still at/above the limit), write the status the
-#         WebUI reads, keep the marker so the user is warned, and stop before doing any
-#         hiding of our own. A normal boot falls through and clears the marker at the end.
+#         boot; detect that here (counter still at/above the limit), keep the marker so
+#         the WebUI can warn, and stop before doing any hiding of our own. status is
+#         "safe_mode", not "working", so sibling modules are not told hiding is working.
+#         kernel_state stays ok / old / no_kernel: that file means the kernel has SuSFS,
+#         which is still true. A normal boot falls through and clears the marker.
 SAFE_MODE_LIMIT=3
 boot_attempts=$(cat "${PERSISTENT_DIR}/boot_attempts" 2>/dev/null)
 case "${boot_attempts}" in '' | *[!0-9]*) boot_attempts=0 ;; esac
+# INFO: Version and kernel release are shared by Safe Mode and a normal boot, so they
+#         are read once here. Variant and feature count are not: Safe Mode must not make
+#         those extra calls. A normal boot reuses the version at the end instead of
+#         calling show version again.
+susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
+kernel_version=$(cat /proc/version | awk '{print $3}' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')
 if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	echo 0 > "${PERSISTENT_DIR}/boot_attempts"
 	update_config_date
-	susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
-	kernel_version=$(cat /proc/version | awk '{print $3}' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')
 	${KSU_BIN} module config set override.description "[Status: Safe Mode ⚠️ hiding skipped | Kernel: ${kernel_version} | SuSFS: ${susfs_version:-none}] NextSUSFS" 2>/dev/null
+	echo "safe_mode" > "${PERSISTENT_DIR}/status"
 	if [[ "${susfs_version}" == "v2"* ]]; then
-		echo "working" > "${PERSISTENT_DIR}/status"
 		echo "ok" > "${PERSISTENT_DIR}/kernel_state"
 	elif [[ "${susfs_version}" == "v1"* ]]; then
-		echo "old" > "${PERSISTENT_DIR}/status"
 		echo "old" > "${PERSISTENT_DIR}/kernel_state"
 	else
-		echo "no_kernel" > "${PERSISTENT_DIR}/status"
 		echo "no_kernel" > "${PERSISTENT_DIR}/kernel_state"
 	fi
 	exit 0
@@ -49,9 +53,7 @@ rm -f "${PERSISTENT_DIR}/safe_mode"
 # Update Description
 susfs_total_features=10
 susfs_variant=$(${SUSFS_BIN} show variant 2>/dev/null)
-susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
 susfs_features_number=$(${SUSFS_BIN} show enabled_features 2>/dev/null | wc -l)
-kernel_version=$(cat /proc/version | awk '{print $3}' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')
 if [[ "${susfs_version}" == "v2"* ]]; then
 	status="Active ✅"
 elif [[ "${susfs_version}" == "v1"* ]]; then
@@ -163,31 +165,10 @@ fi
 # footprint a scanner looks for in readable .rc files.
 ROOT_RC_MARKERS="magisk|resetprop|zygisk|ksud|\bksu\b|u:r:magisk|u:r:su:|/data/adb/|post-fs-data\.sh|service\.adb\.root"
 
-# Hide ROM strings in policy files
-if [[ "${config_hide_lineage_strings}" == "1" ]]; then
-	# Strip every known ROM name from sepolicy, file_contexts and .rc files, so a scanner
-	# that counts "lineage" markers finds none, while the files still look real to apps.
-	# Always the full list, not the detected brand: most custom ROMs are LineageOS forks and
-	# inherit "lineage" markers, so a crDroid/Evolution device still has "lineage" in sepolicy.
-	strip_names="${CUSTOM_ROM_NAMES}"
-
-	find /system /system_ext /vendor /product \( -iname "*sepolicy.cil" -o -iname "*file_contexts" \) | while read -r path; do
-		brene_clean_redirect "${path}" "${strip_names}"
-	done
-
-	# Updater.xml only exists on the ROM; an empty copy is fine here (no stock equivalent).
-	path=/system_ext/etc/permissions/Updater.xml
-	if [[ -e "${path}" ]]; then
-		fake_file_path="${PERSISTENT_DIR}/fake_files/Updater.xml"
-		[[ ! -d "${PERSISTENT_DIR}/fake_files" ]] && mkdir -p "${PERSISTENT_DIR}/fake_files"
-		[[ ! -f "${fake_file_path}" ]] && touch "${fake_file_path}"
-		brene_open_redirect "${path}" "${fake_file_path}" '3'
-	fi
-fi
-
-# Hide traces in init .rc files (ROM name and/or root markers). Both toggles target .rc
-# files, so build one combined pattern and redirect each file once, to avoid two options
-# fighting over the same redirect.
+# Hide traces in policy files and init .rc files.
+# Both live on the same partitions, so one walk covers sepolicy, file_contexts and .rc.
+# The path list is cached until the fingerprint or the module version changes. The
+# redirect itself still runs every boot, because the kernel forgets it.
 rc_pattern=""
 if [[ "${config_hide_lineage_strings}" == "1" ]]; then
 	rc_pattern="${CUSTOM_ROM_NAMES}"
@@ -195,10 +176,43 @@ fi
 if [[ "${config_hide_root_rc_lines}" == "1" ]]; then
 	rc_pattern="${rc_pattern:+${rc_pattern}|}${ROOT_RC_MARKERS}"
 fi
-if [[ -n "${rc_pattern}" ]]; then
-	find /system /system_ext /vendor /product -iname "*.rc" | while read -r path; do
-		brene_clean_redirect "${path}" "${rc_pattern}"
+if [[ "${config_hide_lineage_strings}" == "1" || -n "${rc_pattern}" ]]; then
+	scan_id="text"
+	scan_kind="rc"
+	if [[ "${config_hide_lineage_strings}" == "1" && -n "${rc_pattern}" ]]; then
+		scan_kind="policy_rc"
+		scan_id="text_policy_rc"
+	elif [[ "${config_hide_lineage_strings}" == "1" ]]; then
+		scan_kind="policy"
+		scan_id="text_policy"
+	else
+		scan_id="text_rc"
+	fi
+	scan_paths "${scan_id}" 1 "" "${scan_kind}" /system /system_ext /vendor /product | while IFS= read -r path; do
+		[[ -n "${path}" ]] || continue
+		low=$(printf '%s' "${path}" | tr '[:upper:]' '[:lower:]')
+		case "${low}" in
+			*.rc)
+				[[ -n "${rc_pattern}" ]] && brene_clean_redirect "${path}" "${rc_pattern}"
+				;;
+		esac
+		case "${low}" in
+			*sepolicy.cil | *file_contexts)
+				[[ "${config_hide_lineage_strings}" == "1" ]] && brene_clean_redirect "${path}" "${CUSTOM_ROM_NAMES}"
+				;;
+		esac
 	done
+
+	# Updater.xml only exists on the ROM; an empty copy is fine here (no stock equivalent).
+	if [[ "${config_hide_lineage_strings}" == "1" ]]; then
+		path=/system_ext/etc/permissions/Updater.xml
+		if [[ -e "${path}" ]]; then
+			fake_file_path="${PERSISTENT_DIR}/fake_files/_system_ext_etc_permissions_Updater.xml"
+			[[ ! -d "${PERSISTENT_DIR}/fake_files" ]] && mkdir -p "${PERSISTENT_DIR}/fake_files"
+			[[ ! -f "${fake_file_path}" ]] && touch "${fake_file_path}"
+			brene_open_redirect "${path}" "${fake_file_path}" '3'
+		fi
+	fi
 fi
 
 #### Hide some sus paths, effective only for processes that are marked umounted with uid >= 10000 ####
@@ -574,9 +588,14 @@ if [[ "${config_hide_framework_res_apk}" == "1" ]]; then
 fi
 
 # (runs once /storage/emulated/0/Android is accessible, as in BRENE v0.0.77)
+# One property snapshot for both filters. Reading resetprop twice walked the whole list twice.
+if [[ "${config_rom_props}" == "1" || "${config_pif_props}" == "1" ]]; then
+	prop_snapshot=$(resetprop 2>/dev/null || true)
+fi
+
 # Remove Custom ROM Properties
 if [[ "${config_rom_props}" == "1" ]]; then
-	resetprop | grep -iE "${CUSTOM_ROM_NAMES}" | awk -F'[][]' '{print $2}' | while read -r prop; do
+	printf '%s\n' "${prop_snapshot}" | grep -iE "${CUSTOM_ROM_NAMES}" | awk -F'[][]' '{print $2}' | while read -r prop; do
 		# INFO: Never delete the build identity: an empty ro.build.fingerprint or product name
 		#         gives a device away far more than the ROM name in it. "Clean build identity"
 		#         rewrites these instead.
@@ -593,7 +612,7 @@ fi
 
 # Remove Play Integrity Fix Properties
 if [[ "${config_pif_props}" == "1" ]]; then
-	resetprop | grep -iE "pihook|pixelprops|spoof" | awk -F'[][]' '{print $2}' | while read -r prop; do
+	printf '%s\n' "${prop_snapshot}" | grep -iE "pihook|pixelprops|spoof" | awk -F'[][]' '{print $2}' | while read -r prop; do
 		resetprop -d -p "${prop}"
 	done
 fi
@@ -640,11 +659,12 @@ fi
 #         NextSUSFS by name and whether it is actually working in this kernel.
 #         kernel_state (read by the WebUI) is refreshed too: it was only written at install,
 #         so flashing a SuSFS kernel later kept showing "no SuSFS".
-susfs_ver=$(${SUSFS_BIN} show version 2>/dev/null)
-if [[ "${susfs_ver}" == "v2"* ]]; then
+#         susfs_version was read once above. Safe Mode already exited, so this still
+#         writes working / old / no_kernel.
+if [[ "${susfs_version}" == "v2"* ]]; then
 	echo "working" > "${PERSISTENT_DIR}/status"
 	echo "ok" > "${PERSISTENT_DIR}/kernel_state"
-elif [[ "${susfs_ver}" == "v1"* ]]; then
+elif [[ "${susfs_version}" == "v1"* ]]; then
 	echo "old" > "${PERSISTENT_DIR}/status"
 	echo "old" > "${PERSISTENT_DIR}/kernel_state"
 else

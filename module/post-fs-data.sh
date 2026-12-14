@@ -13,7 +13,6 @@ if [[ ! -x "${SUSFS_BIN}" && -f "${PERSISTENT_DIR}/susfs" ]]; then
 	ln -sf "${DEST_BIN_DIR}/susfs" "${DEST_BIN_DIR}/sus"       # For development
 	ln -sf "${DEST_BIN_DIR}/susfs" "${DEST_BIN_DIR}/ksu_susfs" # For compatibility
 fi
-SUSFS_VARIANT=$(${SUSFS_BIN} show variant 2>/dev/null)
 
 # Load utils
 [[ -e "${MODDIR}/utils.sh" ]] && source "${MODDIR}/utils.sh"
@@ -48,13 +47,22 @@ if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	exit 0
 fi
 
+# INFO: Read once, and only after Safe Mode has exited. A hanging query here must not run
+#         on the boot that skipped hiding. The empty version means there is no SuSFS.
+SUSFS_VARIANT=$(${SUSFS_BIN} show variant 2>/dev/null)
+susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
+
 # INFO: A kernel without SuSFS answers no version. Every SuSFS call below would then fail one
 #         by one in this blocking stage, so point SUSFS_BIN at "false": they return at once
 #         and log nothing. The property steps (resetprop) still run.
-if [[ -z "$(${SUSFS_BIN} show version 2>/dev/null)" ]]; then
+if [[ -z "${susfs_version}" ]]; then
 	SUSFS_BIN=false
 	echo "post-fs-data.sh ⚠️ No SuSFS in this kernel: SuSFS steps skipped" >> "${PERSISTENT_DIR}/log.txt"
 fi
+
+# INFO: Saved before any spoof, so later scans keep a stable cache key. A ROM update
+#         changes this value and the next boot searches again.
+resetprop ro.build.fingerprint > "${PERSISTENT_DIR}/scan_fp" 2>/dev/null || true
 
 # Clean the custom ROM build identity (fingerprint, build strings, product name) here,
 # before zygote starts: apps read android.os.Build values that zygote caches at startup.
@@ -222,32 +230,48 @@ if [[ "${config_hide_gapps}" == "1" ]]; then
 	done
 fi
 
-# Hide Custom ROM Paths
-if [[ "${config_hide_custom_rom_paths}" == "1" ]]; then
-	for i in ${CUSTOM_ROM_NAMES//|/ }; do
-		find /system /system_ext /vendor /product -iname "*${i}*" | while read -r path; do
-			brene_sus_map "${path}"
+# Hide one ROM-named path. mode is system, data, or extended.
+hide_rom_path() {
+	local mode=$1 path=$2
+	[[ -n "${path}" ]] || return
+	brene_sus_map "${path}"
+	case "${mode}" in
+		system)
 			if is_read_by_system "${path}"; then
 				brene_clean_redirect "${path}" "${CUSTOM_ROM_NAMES}"
 			elif ! is_reopened_by_apps "${path}"; then
 				brene_sus_path_loop "${path}"
 			fi
-		done
-
-		find /data -maxdepth 1 -iname "*${i}*" | while read -r path; do
-			brene_sus_map "${path}"
+			;;
+		data)
 			brene_sus_path_loop "${path}"
-		done
+			;;
+		extended)
+			is_reopened_by_apps "${path}" || brene_sus_path_loop "${path}"
+			;;
+		*)
+			echo "hide_rom_path: unknown mode ${mode}" >> "${PERSISTENT_DIR}/log.txt"
+			;;
+	esac
+}
+
+# Hide Custom ROM Paths
+# INFO: One walk per tree, not one walk per ROM name. The system trees are cached until
+#         the fingerprint or the module version changes. /data is walked every boot
+#         because new files appear there without a fingerprint change.
+if [[ "${config_hide_custom_rom_paths}" == "1" ]]; then
+	scan_paths rom_system 1 "" rom /system /system_ext /vendor /product | while IFS= read -r path; do
+		hide_rom_path system "${path}"
+	done
+	scan_paths rom_data 0 "-maxdepth 1" rom /data | while IFS= read -r path; do
+		hide_rom_path data "${path}"
 	done
 fi
 
 # Hide Custom ROM Paths (Extended)
 if [[ "${config_hide_custom_rom_paths_2}" == "1" ]]; then
-	for i in ${CUSTOM_ROM_NAMES//|/ }; do
-		find /data/misc /data/dalvik-cache /data/resource-cache -iname "*${i}*" | while read -r path; do
-			brene_sus_map "${path}"
-			is_reopened_by_apps "${path}" || brene_sus_path_loop "${path}"
-		done
+	scan_paths rom_dataext 0 "" rom /data/misc /data/dalvik-cache /data/resource-cache | while IFS= read -r path; do
+		hide_rom_path extended "${path}"
 	done
 fi
 

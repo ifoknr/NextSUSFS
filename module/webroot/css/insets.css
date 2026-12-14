@@ -1,0 +1,9 @@
+/* INFO: Fallback when the KernelSU manager does not intercept insets.css (offline or a
+           plain browser). The manager replaces the URL linked after this file and that
+           file overrides these with the real system insets. */
+:root {
+  --window-inset-top: 0px;
+  --window-inset-right: 0px;
+  --window-inset-bottom: 0px;
+  --window-inset-left: 0px;
+}

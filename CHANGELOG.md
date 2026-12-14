@@ -1,5 +1,27 @@
 # NextSUSFS changelog
 
+## Unreleased
+- الوضع الآمن ما عاد يقول إن الإخفاء شغّال: البطاقة الرئيسية، وزر الإجراء، وملف الحالة.
+- الاستعادة تكتب القوائم الفاضية، وإرجاع الافتراضي يمسح القوائم بعد التأكيد.
+- فحص الآثار يفرّق بين «المفتاح شغّال» وقراءة حيّة نظيفة.
+- شريط إعادة التشغيل يسمّي التغييرات.
+- الإقلاع يقرأ إصدار SuSFS ونوعه وميزاته وإصدار النواة مرة واحدة.
+- احتياط محلي لفراغات النافذة، مع الإبقاء على رابط KernelSU.
+- أسرع في الإقلاع: بحث آثار الروم صار مشية واحدة بدل مشية لكل اسم، وملفات السياسة وملفات التشغيل تُمسح معًا، وقائمة الخصائص تُقرأ مرة واحدة. نتيجة مسح أقسام النظام تُحفظ وتُعاد فقط إذا تغيّرت بصمة البناء.
+- إصلاح: النسخة البديلة للملف ما عادت تكتب فوق نسخة ملف آخر بنفس الاسم.
+- إصلاح: التثبيت كان يفشل لأن سكربت البحث استخدم كتابة ما يفهمها مثبّت الوحدة.
+
+**English**
+- Safe Mode no longer reports hiding as active (hero, action button, status file).
+- Restore writes empty lists, and reset clears lists after confirm.
+- The trace check separates an option that is on from a live clean read.
+- The reboot bar names the changes.
+- Boot reads the SuSFS version, variant, features and kernel version once.
+- A local inset fallback, while keeping the KernelSU insets URL.
+- Faster boot: ROM traces are searched in one walk instead of one walk per name, policy files and init scripts are scanned together, and the property list is read once. System-partition results are cached until the build fingerprint changes.
+- Fix: a cleaned copy of a file no longer overwrites the copy of another file with the same name.
+- Fix: install failed because the scan script used syntax the module installer does not understand.
+
 ## v0.0.20
 - إصلاح: تاريخ التصحيح الأمني ما يخرب بعد الرجوع للإعدادات الافتراضية، وشهر 8 و9 صاروا يتحسبون صح.
 - إصلاح: إعادة التشغيل مرتين قبل فتح القفل ما عادت تشغّل الوضع الآمن.
