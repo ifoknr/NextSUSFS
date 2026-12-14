@@ -431,43 +431,25 @@ brene_sus_kstat() {
 	fi
 }
 
-# One "( -iname *name* -o ... )" expression for every ROM name. Built once per process.
-build_rom_find_expr() {
-	local name first=1
-	ROM_FIND_EXPR=( '(' )
-	for name in ${CUSTOM_ROM_NAMES//|/ }; do
-		[[ "${first}" -eq 1 ]] || ROM_FIND_EXPR+=( -o )
-		first=0
-		ROM_FIND_EXPR+=( -iname "*${name}*" )
-	done
-	ROM_FIND_EXPR+=( ')' )
-}
-
-# Walk the given roots once. Arguments: <id> <1 to cache, 0 to always walk> <roots...> -- <find tests>
-# A cached walk is reused until the build fingerprint or the module version changes, so a
-# ROM flash or a module update searches again. /data is not cached: files appear there
-# without a fingerprint change. A failed walk is not cached, and the error is appended
-# to the boot log instead of stopping the boot.
+# Walk the given roots once. The installer runs this file with a plain shell, so this
+# stays free of bash arrays. Arguments:
+#   scan_paths <id> <1 to cache, 0 to always walk> <extra find args or empty> <kind> <roots...>
+# kind is rom, policy, rc, or policy_rc.
+# A cached walk is reused until the build fingerprint or the module version changes.
+# /data is not cached: files appear there without a fingerprint change. A failed walk
+# is not cached, and the error is appended to the boot log instead of stopping the boot.
 scan_paths() {
-	local id=$1 use_cache=$2
-	shift 2
-	local -a roots=() expr=()
-	local arg seen=0 fp ver key cache body rc=0
-	for arg in "$@"; do
-		if [[ "${seen}" -eq 0 && "${arg}" == "--" ]]; then
-			seen=1
-			continue
-		fi
-		if [[ "${seen}" -eq 0 ]]; then
-			[[ -d "${arg}" ]] && roots+=("${arg}")
-		else
-			expr+=("${arg}")
-		fi
+	local id=$1 use_cache=$2 extra=$3 kind=$4
+	shift 4
+	local fp ver key cache body rc=0 roots="" r pred="" name first=1
+	for r in "$@"; do
+		[ -d "${r}" ] && roots="${roots} ${r}"
 	done
-	[[ ${#roots[@]} -eq 0 ]] && return 0
+	roots=${roots# }
+	[ -n "${roots}" ] || return 0
 	mkdir -p "${PERSISTENT_DIR}" 2>/dev/null || return 0
 
-	if [[ -s "${PERSISTENT_DIR}/scan_fp" ]]; then
+	if [ -s "${PERSISTENT_DIR}/scan_fp" ]; then
 		fp=$(head -n 1 "${PERSISTENT_DIR}/scan_fp")
 	else
 		fp=$(resetprop ro.build.fingerprint 2>/dev/null || true)
@@ -475,18 +457,49 @@ scan_paths() {
 	ver=$(sed -n 's/^version=//p' "${MODDIR}/module.prop" 2>/dev/null || true)
 	key="${fp}|${ver}|${id}"
 	cache="${PERSISTENT_DIR}/scan_${id}.txt"
-	if [[ "${use_cache}" == 1 && -n "${fp}" && -f "${cache}" ]] && [[ "$(head -n 1 "${cache}" 2>/dev/null)" == "#key=${key}" ]]; then
+	if [ "${use_cache}" = 1 ] && [ -n "${fp}" ] && [ -f "${cache}" ] && [ "$(head -n 1 "${cache}" 2>/dev/null)" = "#key=${key}" ]; then
 		tail -n +2 "${cache}"
 		return 0
 	fi
 
 	body="${cache}.body"
-	find "${roots[@]}" "${expr[@]}" -print > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
-	if [[ "${rc}" -ne 0 ]]; then
+	case "${kind}" in
+		rom)
+			for name in $(printf '%s' "${CUSTOM_ROM_NAMES}" | tr '|' ' '); do
+				if [ "${first}" -eq 1 ]; then
+					pred="-iname '*${name}*'"
+					first=0
+				else
+					pred="${pred} -o -iname '*${name}*'"
+				fi
+			done
+			# Names are fixed letters. Roots have no spaces. The quotes stop the shell
+			# from expanding the name patterns before find sees them.
+			# shellcheck disable=SC2086
+			eval "find ${roots} ${extra} \\( ${pred} \\) -print" > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
+			;;
+		policy)
+			# shellcheck disable=SC2086
+			eval "find ${roots} \\( -iname '*sepolicy.cil' -o -iname '*file_contexts' \\) -print" > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
+			;;
+		rc)
+			# shellcheck disable=SC2086
+			eval "find ${roots} -iname '*.rc' -print" > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
+			;;
+		policy_rc)
+			# shellcheck disable=SC2086
+			eval "find ${roots} \\( -iname '*sepolicy.cil' -o -iname '*file_contexts' -o -iname '*.rc' \\) -print" > "${body}" 2>> "${PERSISTENT_DIR}/log.txt" || rc=$?
+			;;
+		*)
+			echo "scan ${id}: unknown kind ${kind}" >> "${PERSISTENT_DIR}/log.txt"
+			return 0
+			;;
+	esac
+	if [ "${rc}" -ne 0 ]; then
 		echo "scan ${id}: walk failed, not cached" >> "${PERSISTENT_DIR}/log.txt"
 		use_cache=0
 	fi
-	if [[ "${use_cache}" == 1 && -n "${fp}" ]]; then
+	if [ "${use_cache}" = 1 ] && [ -n "${fp}" ]; then
 		{
 			echo "#key=${key}"
 			cat "${body}"

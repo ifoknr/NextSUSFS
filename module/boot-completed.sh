@@ -178,18 +178,17 @@ if [[ "${config_hide_root_rc_lines}" == "1" ]]; then
 fi
 if [[ "${config_hide_lineage_strings}" == "1" || -n "${rc_pattern}" ]]; then
 	scan_id="text"
-	scan_expr=( '(' )
-	if [[ "${config_hide_lineage_strings}" == "1" ]]; then
-		scan_expr+=( -iname '*sepolicy.cil' -o -iname '*file_contexts' )
-		scan_id="${scan_id}_policy"
+	scan_kind="rc"
+	if [[ "${config_hide_lineage_strings}" == "1" && -n "${rc_pattern}" ]]; then
+		scan_kind="policy_rc"
+		scan_id="text_policy_rc"
+	elif [[ "${config_hide_lineage_strings}" == "1" ]]; then
+		scan_kind="policy"
+		scan_id="text_policy"
+	else
+		scan_id="text_rc"
 	fi
-	if [[ -n "${rc_pattern}" ]]; then
-		[[ "${scan_id}" == *policy* ]] && scan_expr+=( -o )
-		scan_expr+=( -iname '*.rc' )
-		scan_id="${scan_id}_rc"
-	fi
-	scan_expr+=( ')' )
-	scan_paths "${scan_id}" 1 /system /system_ext /vendor /product -- "${scan_expr[@]}" | while IFS= read -r path; do
+	scan_paths "${scan_id}" 1 "" "${scan_kind}" /system /system_ext /vendor /product | while IFS= read -r path; do
 		[[ -n "${path}" ]] || continue
 		low=$(printf '%s' "${path}" | tr '[:upper:]' '[:lower:]')
 		case "${low}" in

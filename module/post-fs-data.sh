@@ -259,21 +259,18 @@ hide_rom_path() {
 # INFO: One walk per tree, not one walk per ROM name. The system trees are cached until
 #         the fingerprint or the module version changes. /data is walked every boot
 #         because new files appear there without a fingerprint change.
-if [[ "${config_hide_custom_rom_paths}" == "1" || "${config_hide_custom_rom_paths_2}" == "1" ]]; then
-	build_rom_find_expr
-fi
 if [[ "${config_hide_custom_rom_paths}" == "1" ]]; then
-	scan_paths rom_system 1 /system /system_ext /vendor /product -- "${ROM_FIND_EXPR[@]}" | while IFS= read -r path; do
+	scan_paths rom_system 1 "" rom /system /system_ext /vendor /product | while IFS= read -r path; do
 		hide_rom_path system "${path}"
 	done
-	scan_paths rom_data 0 /data -- -maxdepth 1 "${ROM_FIND_EXPR[@]}" | while IFS= read -r path; do
+	scan_paths rom_data 0 "-maxdepth 1" rom /data | while IFS= read -r path; do
 		hide_rom_path data "${path}"
 	done
 fi
 
 # Hide Custom ROM Paths (Extended)
 if [[ "${config_hide_custom_rom_paths_2}" == "1" ]]; then
-	scan_paths rom_dataext 0 /data/misc /data/dalvik-cache /data/resource-cache -- "${ROM_FIND_EXPR[@]}" | while IFS= read -r path; do
+	scan_paths rom_dataext 0 "" rom /data/misc /data/dalvik-cache /data/resource-cache | while IFS= read -r path; do
 		hide_rom_path extended "${path}"
 	done
 fi
