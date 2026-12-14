@@ -60,6 +60,10 @@ if [[ -z "${susfs_version}" ]]; then
 	echo "post-fs-data.sh ⚠️ No SuSFS in this kernel: SuSFS steps skipped" >> "${PERSISTENT_DIR}/log.txt"
 fi
 
+# INFO: Saved before any spoof, so later scans keep a stable cache key. A ROM update
+#         changes this value and the next boot searches again.
+resetprop ro.build.fingerprint > "${PERSISTENT_DIR}/scan_fp" 2>/dev/null || true
+
 # Clean the custom ROM build identity (fingerprint, build strings, product name) here,
 # before zygote starts: apps read android.os.Build values that zygote caches at startup.
 # Custom ROMs only, and only when the user turned it on.
@@ -226,32 +230,51 @@ if [[ "${config_hide_gapps}" == "1" ]]; then
 	done
 fi
 
-# Hide Custom ROM Paths
-if [[ "${config_hide_custom_rom_paths}" == "1" ]]; then
-	for i in ${CUSTOM_ROM_NAMES//|/ }; do
-		find /system /system_ext /vendor /product -iname "*${i}*" | while read -r path; do
-			brene_sus_map "${path}"
+# Hide one ROM-named path. mode is system, data, or extended.
+hide_rom_path() {
+	local mode=$1 path=$2
+	[[ -n "${path}" ]] || return
+	brene_sus_map "${path}"
+	case "${mode}" in
+		system)
 			if is_read_by_system "${path}"; then
 				brene_clean_redirect "${path}" "${CUSTOM_ROM_NAMES}"
 			elif ! is_reopened_by_apps "${path}"; then
 				brene_sus_path_loop "${path}"
 			fi
-		done
-
-		find /data -maxdepth 1 -iname "*${i}*" | while read -r path; do
-			brene_sus_map "${path}"
+			;;
+		data)
 			brene_sus_path_loop "${path}"
-		done
+			;;
+		extended)
+			is_reopened_by_apps "${path}" || brene_sus_path_loop "${path}"
+			;;
+		*)
+			echo "hide_rom_path: unknown mode ${mode}" >> "${PERSISTENT_DIR}/log.txt"
+			;;
+	esac
+}
+
+# Hide Custom ROM Paths
+# INFO: One walk per tree, not one walk per ROM name. The system trees are cached until
+#         the fingerprint or the module version changes. /data is walked every boot
+#         because new files appear there without a fingerprint change.
+if [[ "${config_hide_custom_rom_paths}" == "1" || "${config_hide_custom_rom_paths_2}" == "1" ]]; then
+	build_rom_find_expr
+fi
+if [[ "${config_hide_custom_rom_paths}" == "1" ]]; then
+	scan_paths rom_system 1 /system /system_ext /vendor /product -- "${ROM_FIND_EXPR[@]}" | while IFS= read -r path; do
+		hide_rom_path system "${path}"
+	done
+	scan_paths rom_data 0 /data -- -maxdepth 1 "${ROM_FIND_EXPR[@]}" | while IFS= read -r path; do
+		hide_rom_path data "${path}"
 	done
 fi
 
 # Hide Custom ROM Paths (Extended)
 if [[ "${config_hide_custom_rom_paths_2}" == "1" ]]; then
-	for i in ${CUSTOM_ROM_NAMES//|/ }; do
-		find /data/misc /data/dalvik-cache /data/resource-cache -iname "*${i}*" | while read -r path; do
-			brene_sus_map "${path}"
-			is_reopened_by_apps "${path}" || brene_sus_path_loop "${path}"
-		done
+	scan_paths rom_dataext 0 /data/misc /data/dalvik-cache /data/resource-cache -- "${ROM_FIND_EXPR[@]}" | while IFS= read -r path; do
+		hide_rom_path extended "${path}"
 	done
 fi
 

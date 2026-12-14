@@ -165,31 +165,10 @@ fi
 # footprint a scanner looks for in readable .rc files.
 ROOT_RC_MARKERS="magisk|resetprop|zygisk|ksud|\bksu\b|u:r:magisk|u:r:su:|/data/adb/|post-fs-data\.sh|service\.adb\.root"
 
-# Hide ROM strings in policy files
-if [[ "${config_hide_lineage_strings}" == "1" ]]; then
-	# Strip every known ROM name from sepolicy, file_contexts and .rc files, so a scanner
-	# that counts "lineage" markers finds none, while the files still look real to apps.
-	# Always the full list, not the detected brand: most custom ROMs are LineageOS forks and
-	# inherit "lineage" markers, so a crDroid/Evolution device still has "lineage" in sepolicy.
-	strip_names="${CUSTOM_ROM_NAMES}"
-
-	find /system /system_ext /vendor /product \( -iname "*sepolicy.cil" -o -iname "*file_contexts" \) | while read -r path; do
-		brene_clean_redirect "${path}" "${strip_names}"
-	done
-
-	# Updater.xml only exists on the ROM; an empty copy is fine here (no stock equivalent).
-	path=/system_ext/etc/permissions/Updater.xml
-	if [[ -e "${path}" ]]; then
-		fake_file_path="${PERSISTENT_DIR}/fake_files/Updater.xml"
-		[[ ! -d "${PERSISTENT_DIR}/fake_files" ]] && mkdir -p "${PERSISTENT_DIR}/fake_files"
-		[[ ! -f "${fake_file_path}" ]] && touch "${fake_file_path}"
-		brene_open_redirect "${path}" "${fake_file_path}" '3'
-	fi
-fi
-
-# Hide traces in init .rc files (ROM name and/or root markers). Both toggles target .rc
-# files, so build one combined pattern and redirect each file once, to avoid two options
-# fighting over the same redirect.
+# Hide traces in policy files and init .rc files.
+# Both live on the same partitions, so one walk covers sepolicy, file_contexts and .rc.
+# The path list is cached until the fingerprint or the module version changes. The
+# redirect itself still runs every boot, because the kernel forgets it.
 rc_pattern=""
 if [[ "${config_hide_lineage_strings}" == "1" ]]; then
 	rc_pattern="${CUSTOM_ROM_NAMES}"
@@ -197,10 +176,44 @@ fi
 if [[ "${config_hide_root_rc_lines}" == "1" ]]; then
 	rc_pattern="${rc_pattern:+${rc_pattern}|}${ROOT_RC_MARKERS}"
 fi
-if [[ -n "${rc_pattern}" ]]; then
-	find /system /system_ext /vendor /product -iname "*.rc" | while read -r path; do
-		brene_clean_redirect "${path}" "${rc_pattern}"
+if [[ "${config_hide_lineage_strings}" == "1" || -n "${rc_pattern}" ]]; then
+	scan_id="text"
+	scan_expr=( '(' )
+	if [[ "${config_hide_lineage_strings}" == "1" ]]; then
+		scan_expr+=( -iname '*sepolicy.cil' -o -iname '*file_contexts' )
+		scan_id="${scan_id}_policy"
+	fi
+	if [[ -n "${rc_pattern}" ]]; then
+		[[ "${scan_id}" == *policy* ]] && scan_expr+=( -o )
+		scan_expr+=( -iname '*.rc' )
+		scan_id="${scan_id}_rc"
+	fi
+	scan_expr+=( ')' )
+	scan_paths "${scan_id}" 1 /system /system_ext /vendor /product -- "${scan_expr[@]}" | while IFS= read -r path; do
+		[[ -n "${path}" ]] || continue
+		low=$(printf '%s' "${path}" | tr '[:upper:]' '[:lower:]')
+		case "${low}" in
+			*.rc)
+				[[ -n "${rc_pattern}" ]] && brene_clean_redirect "${path}" "${rc_pattern}"
+				;;
+		esac
+		case "${low}" in
+			*sepolicy.cil | *file_contexts)
+				[[ "${config_hide_lineage_strings}" == "1" ]] && brene_clean_redirect "${path}" "${CUSTOM_ROM_NAMES}"
+				;;
+		esac
 	done
+
+	# Updater.xml only exists on the ROM; an empty copy is fine here (no stock equivalent).
+	if [[ "${config_hide_lineage_strings}" == "1" ]]; then
+		path=/system_ext/etc/permissions/Updater.xml
+		if [[ -e "${path}" ]]; then
+			fake_file_path="${PERSISTENT_DIR}/fake_files/_system_ext_etc_permissions_Updater.xml"
+			[[ ! -d "${PERSISTENT_DIR}/fake_files" ]] && mkdir -p "${PERSISTENT_DIR}/fake_files"
+			[[ ! -f "${fake_file_path}" ]] && touch "${fake_file_path}"
+			brene_open_redirect "${path}" "${fake_file_path}" '3'
+		fi
+	fi
 fi
 
 #### Hide some sus paths, effective only for processes that are marked umounted with uid >= 10000 ####
@@ -576,9 +589,14 @@ if [[ "${config_hide_framework_res_apk}" == "1" ]]; then
 fi
 
 # (runs once /storage/emulated/0/Android is accessible, as in BRENE v0.0.77)
+# One property snapshot for both filters. Reading resetprop twice walked the whole list twice.
+if [[ "${config_rom_props}" == "1" || "${config_pif_props}" == "1" ]]; then
+	prop_snapshot=$(resetprop 2>/dev/null || true)
+fi
+
 # Remove Custom ROM Properties
 if [[ "${config_rom_props}" == "1" ]]; then
-	resetprop | grep -iE "${CUSTOM_ROM_NAMES}" | awk -F'[][]' '{print $2}' | while read -r prop; do
+	printf '%s\n' "${prop_snapshot}" | grep -iE "${CUSTOM_ROM_NAMES}" | awk -F'[][]' '{print $2}' | while read -r prop; do
 		# INFO: Never delete the build identity: an empty ro.build.fingerprint or product name
 		#         gives a device away far more than the ROM name in it. "Clean build identity"
 		#         rewrites these instead.
@@ -595,7 +613,7 @@ fi
 
 # Remove Play Integrity Fix Properties
 if [[ "${config_pif_props}" == "1" ]]; then
-	resetprop | grep -iE "pihook|pixelprops|spoof" | awk -F'[][]' '{print $2}' | while read -r prop; do
+	printf '%s\n' "${prop_snapshot}" | grep -iE "pihook|pixelprops|spoof" | awk -F'[][]' '{print $2}' | while read -r prop; do
 		resetprop -d -p "${prop}"
 	done
 fi
