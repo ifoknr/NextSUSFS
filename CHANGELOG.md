@@ -1,5 +1,21 @@
 # NextSUSFS changelog
 
+## Unreleased
+- الوضع الآمن ما عاد يقول إن الإخفاء شغّال: البطاقة الرئيسية، وزر الإجراء، وملف الحالة.
+- الاستعادة تكتب القوائم الفاضية، وإرجاع الافتراضي يمسح القوائم بعد التأكيد.
+- فحص الآثار يفرّق بين «المفتاح شغّال» وقراءة حيّة نظيفة.
+- شريط إعادة التشغيل يسمّي التغييرات.
+- الإقلاع يقرأ إصدار SuSFS ونوعه وميزاته وإصدار النواة مرة واحدة.
+- احتياط محلي لفراغات النافذة، مع الإبقاء على رابط KernelSU.
+
+**English**
+- Safe Mode no longer reports hiding as active (hero, action button, status file).
+- Restore writes empty lists, and reset clears lists after confirm.
+- The trace check separates an option that is on from a live clean read.
+- The reboot bar names the changes.
+- Boot reads the SuSFS version, variant, features and kernel version once.
+- A local inset fallback, while keeping the KernelSU insets URL.
+
 ## v0.0.20
 - إصلاح: تاريخ التصحيح الأمني ما يخرب بعد الرجوع للإعدادات الافتراضية، وشهر 8 و9 صاروا يتحسبون صح.
 - إصلاح: إعادة التشغيل مرتين قبل فتح القفل ما عادت تشغّل الوضع الآمن.

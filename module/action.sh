@@ -15,7 +15,10 @@ echo "N E X T S U S F S  $(prop version)"
 echo "Kernel-level root hiding for the NEXT stack"
 echo ""
 
-if [[ "${susfs_version}" == "v2"* ]]; then
+# INFO: Safe Mode skipped hiding this boot. Do not report Active just because the kernel is v2.
+if [[ -e "${PERSISTENT_DIR}/safe_mode" ]]; then
+	echo "Status:   Safe Mode ⚠️ (hiding skipped this boot, settings kept)"
+elif [[ "${susfs_version}" == "v2"* ]]; then
 	echo "Status:   Active ✅"
 elif [[ "${susfs_version}" == "v1"* ]]; then
 	echo "Status:   Old SuSFS ⚠️ (v2 recommended)"

@@ -23,10 +23,14 @@ const DATA = '/data/adb/nextsusfs'
 const CONFIG = `${DATA}/config.sh`
 const MODULE = '/data/adb/modules/nextsusfs'
 const BACKUP = '/sdcard/Download/NextSUSFS'
-/* INFO: "Reboot to apply" survives closing the WebUI: the marker file holds the boot id of
-           the boot it was written in, so it counts only until the next reboot. */
+/* INFO: "Reboot to apply" survives closing the WebUI. The marker file holds only the boot
+           id of the boot it was written in, so it counts only until the next reboot. The
+           items file holds one token per line (cfg:, list:, act:) and the bar names them
+           in the language open now. act:import and act:reset replace the whole set. */
 const PENDING_FILE = `${DATA}/webui_pending_reboot`
+const PENDING_ITEMS = `${DATA}/webui_pending_items`
 const BOOT_ID = '/proc/sys/kernel/random/boot_id'
+let pendingTokens = new Set()
 
 /* ---------- i18n (English + Arabic; English is the fallback) ---------- */
 const LANG_KEY = '/NextSUSFS/language'
@@ -154,7 +158,7 @@ async function loadConfig() {
 async function setConfig(key, value, quoted) {
   const v = quoted ? `'${value}'` : value
   const r = await exec(`f=${CONFIG}; if grep -q '^${key}=' "$f"; then sed -i "s|^${key}=.*|${key}=${v}|" "$f"; else echo "${key}=${v}" >> "$f"; fi`)
-  if (r.errno === 0) { cfg[key] = String(value); markPending() }
+  if (r.errno === 0) { cfg[key] = String(value); await markPending(`cfg:${key}`) }
   return r.errno === 0
 }
 const isOn = (key) => cfg[key] === '1'
@@ -163,20 +167,63 @@ const visiblePages = () => PAGES.filter((p) => !p.onlyCustom || rom.type === 'cu
 const toggles = (page) => page.items.filter((i) => !i.type)
 
 /* ---------- pending reboot ---------- */
+function pendingLabel(token) {
+  const i = token.indexOf(':')
+  const kind = token.slice(0, i)
+  const id = token.slice(i + 1)
+  if (kind === 'cfg') {
+    const item = PAGES.flatMap((p) => p.items).find((it) => it.key === id)
+    return item ? L(item)[0] : id
+  }
+  if (kind === 'list') {
+    const list = LISTS.find((l) => l.file === id)
+    return list ? L(list)[0] : id
+  }
+  if (token === 'act:import') return t('backup.import')
+  if (token === 'act:reset') return t('backup.reset')
+  return id || token
+}
+function pendingMessage() {
+  const labels = [...pendingTokens].map(pendingLabel).filter(Boolean)
+  if (!labels.length) return t('pending.title')
+  const sep = lang === 'ar' ? '، ' : ', '
+  const head = labels.slice(0, 3).join(sep)
+  const extra = labels.length - 3
+  const summary = extra > 0 ? head + (lang === 'ar' ? `، و${extra} غيرها` : `, +${extra}`) : head
+  return t('pending.detail').replace('%s', summary)
+}
 function showPending() {
-  kitSticky({ message: t('pending.title'), action: t('pending.reboot'), icon: 'rotate-ccw', onAction: reboot })
+  kitSticky({ message: pendingMessage(), action: t('pending.reboot'), icon: 'rotate-ccw', onAction: reboot })
 }
-function markPending() {
+/* INFO: replace drops earlier names: a restore or reset supersedes them. Writes run
+           one after another, so a loop of setConfig calls cannot leave an older token
+           file behind. */
+let pendingWrite = Promise.resolve()
+async function markPending(token, { replace = false } = {}) {
+  if (replace) pendingTokens = new Set()
+  if (token) pendingTokens.add(token)
+  const text = pendingTokens.size ? `${[...pendingTokens].join('\n')}\n` : ''
   showPending()
-  exec(`cat ${BOOT_ID} > ${PENDING_FILE}`)
+  const job = pendingWrite.catch(() => {}).then(async () => {
+    await exec(`echo '${b64(text)}' | base64 -d > ${PENDING_ITEMS}`)
+    await exec(`cat ${BOOT_ID} > ${PENDING_FILE}`)
+  })
+  pendingWrite = job
+  await job
 }
-/* INFO: The marker counts only while its boot id is the current one: after a reboot it is
-           stale and removed. */
+/* INFO: The marker counts only while its boot id is the current one: after a reboot both
+           files are stale and removed. Tokens are named in the language open now. */
 async function restorePending() {
   const [saved, now] = await Promise.all([out(`cat ${PENDING_FILE} 2>/dev/null`), out(`cat ${BOOT_ID}`)])
   if (!saved) return
-  if (now && saved === now) showPending()
-  else exec(`rm -f ${PENDING_FILE}`)
+  if (now && saved === now) {
+    const raw = await out(`cat ${PENDING_ITEMS} 2>/dev/null`)
+    pendingTokens = new Set(raw.split('\n').map((s) => s.trim()).filter(Boolean))
+    showPending()
+  } else {
+    pendingTokens = new Set()
+    exec(`rm -f ${PENDING_FILE} ${PENDING_ITEMS}`)
+  }
 }
 
 function confirmBox(title, message, { danger = false, confirm } = {}) {
@@ -257,8 +304,11 @@ async function loadVersion() {
 }
 
 /* ---------- home ---------- */
-function heroState() {
+function heroState(safeMode) {
   const { state, version } = kernel
+  // Hiding was skipped this boot. The short line stays in the hero; the long warning
+  // and the reboot button live in the Safe Mode bar, not a second banner.
+  if (safeMode) return { cls: 'warn', title: t('safe.title'), desc: t('k.skipped') }
   // The live version wins over the saved state, which can be from an older boot
   if (version.startsWith('v2')) return { cls: 'ok', title: t('mode.working'), desc: t('home.active') }
   if (version.startsWith('v1')) return { cls: 'warn', title: t('mode.old'), desc: t('desc.old') }
@@ -302,11 +352,11 @@ async function readHomeData() {
 }
 
 async function renderHome() {
-  const { version } = kernel
-  const { cls, title, desc } = heroState()
   const pending = homeData || readHomeData()
   homeData = null
   const [man, model, rel, sdk, arch, kver, patch, variant, selinux, safeMode, ...listCounts] = await pending
+  const { version } = kernel
+  const { cls, title, desc } = heroState(safeMode)
   const enforcing = /enforc/i.test(selinux)
   const hiddenPaths = listCounts.reduce((a, b, i) => a + (isPathList(LISTS[i]) ? b : 0), 0)
   const protPages = visiblePages().filter((p) => p.id !== 'display')
@@ -329,15 +379,16 @@ async function renderHome() {
 
   renderSuggestions()
 
-  // banner only for problems, never for a user choice
-  $('banner').innerHTML = cls !== 'ok' ? banner({ tone: cls, title, desc }) : ''
+  // banner only for problems, never for a user choice. Safe Mode already has its own bar.
+  $('banner').innerHTML = !safeMode && cls !== 'ok' ? banner({ tone: cls, title, desc }) : ''
 
   // Boot-loop protection: if the module skipped hiding this boot, warn and offer a retry.
   $('safebar').innerHTML = safeMode ? banner({ tone: 'warn', title: t('safe.title'), desc: t('safe.desc'), button: t('safe.reboot'), buttonId: 'safebar_btn' }) : ''
   if (safeMode) $('safebar_btn').addEventListener('click', reboot)
 
   // KERNEL: SuSFS state, feature count, SELinux mode, boot-loop state
-  const susfsState = version.startsWith('v2') ? ['active', 'ok'] : version.startsWith('v1') ? ['old', 'warn'] : ['none', 'err']
+  // Safe Mode: the kernel may still be v2, but hiding did not run, so this row is not "active".
+  const susfsState = safeMode ? ['safemode', 'warn'] : version.startsWith('v2') ? ['active', 'ok'] : version.startsWith('v1') ? ['old', 'warn'] : ['none', 'err']
   $('kernel_cards').innerHTML =
     row({ icon: 'shield', iconTone: susfsState[1] === 'ok' ? '' : susfsState[1], title: t('k.susfs'),
       descHTML: version ? `<bdi dir="ltr">${esc(version + (variant ? ` · ${variant}` : ''))}</bdi>` : '—',
@@ -572,7 +623,7 @@ async function renderListsPage() {
         const r = await exec(`echo '${b64(text)}' | base64 -d > ${DATA}/${l.file}`)
         if (r.errno !== 0) return false
         contents[i] = text
-        markPending()
+        await markPending(`list:${l.file}`)
         // The uid filter can be set without a reboot. Entries passed PKG_RE, so the joined
         // list holds only letters, digits, _ . and commas.
         let applied = false
@@ -642,8 +693,16 @@ async function renderBackupPage() {
     }
     if (edits.length) await exec(`sed -i ${edits.join(' ')} ${CONFIG}`)
     for (const l of LISTS) {
-      const text = await out(`cat ${BACKUP}/${l.file} 2>/dev/null`)
-      if (!text.trim()) continue
+      // A missing backup leaves the live list alone. An empty or whitespace file is a
+      // real backup of an empty list, so it is written back (one trailing newline).
+      if ((await exec(`test -f ${BACKUP}/${l.file}`)).errno !== 0) continue
+      const read = await exec(`cat ${BACKUP}/${l.file}`)
+      if (read.errno !== 0) continue
+      const text = (read.stdout || '').trim()
+      if (!text) {
+        await exec(`echo '${b64('\n')}' | base64 -d > ${DATA}/${l.file}`)
+        continue
+      }
       const lines = text.replace(/\r/g, '').split('\n').map(cleanLine).filter((s) => !s || s.startsWith('#') ||
         (listLineOk(l.kind, s) && (l.kind !== 'redirect' || s.split(/\s+/)[1].startsWith('/data/adb/'))))
       // Entries of the delete list remove app folders: a backup must not add one unasked
@@ -654,23 +713,26 @@ async function renderBackupPage() {
       }
       await exec(`echo '${b64(lines.join('\n').replace(/\n+$/, '') + '\n')}' | base64 -d > ${DATA}/${l.file}`)
     }
-    await loadConfig(); markPending(); toast(t('backup.restored'))
+    await loadConfig(); await markPending('act:import', { replace: true }); toast(t('backup.restored'))
   })
   $('act_reset').addEventListener('click', async () => {
     if (!(await confirmBox(t('backup.confirmreset'), t('backup.confirmresetd'), { danger: true }))) return
     // The default config has an empty date; fill it now so the next boot never spoofs a
     // broken security patch level from it. Done inline (as update_config_date does), since
-    // the WebUI shell cannot source the bash-only utils.sh.
-    const r = await exec(`cp ${MODULE}/config.sh ${CONFIG} && sed -i -e "s/^CURRENT_YEAR=.*/CURRENT_YEAR='$(date +%Y)'/" -e "s/^CURRENT_MONTH=.*/CURRENT_MONTH='$(date +%m)'/" -e "s/^CURRENT_DAY=.*/CURRENT_DAY='$(date +%d)'/" ${CONFIG}`)
-    if (r.errno === 0) { await loadConfig(); markPending(); toast(t('backup.resetdone')) }
+    // the WebUI shell cannot source the bash-only utils.sh. The same confirm also clears
+    // every list: one trailing newline, same write as an empty restore.
+    const wipe = LISTS.map((l) => `echo '${b64('\n')}' | base64 -d > ${DATA}/${l.file}`).join(' && ')
+    const r = await exec(`cp ${MODULE}/config.sh ${CONFIG} && sed -i -e "s/^CURRENT_YEAR=.*/CURRENT_YEAR='$(date +%Y)'/" -e "s/^CURRENT_MONTH=.*/CURRENT_MONTH='$(date +%m)'/" -e "s/^CURRENT_DAY=.*/CURRENT_DAY='$(date +%d)'/" ${CONFIG} && ${wipe}`)
+    if (r.errno === 0) { await loadConfig(); await markPending('act:reset', { replace: true }); toast(t('backup.resetdone')) }
   })
 }
 
 /* ---------- trace check ----------
    Honest probing: property traces are read live (resetprop changes them for everyone,
-   root included). File-redirect traces are apps-only, so we cannot read the app view from
-   this root shell; for those we report "covered" when the hiding option is on, "exposed"
-   when the raw trace is present and the option is off. SELinux su domain is kernel-level. */
+   root included) and score as clean or exposed. The sepolicy, init .rc and debug_ramdisk
+   rows are the switch, not a live read: "set" when the option is on, "exposed" when it
+   is off. "set" is not a verified clean and does not count as covered. The framework jar
+   and the SELinux su domain stay "cant". */
 const ROM_RE = Object.keys(ROM_NAMES).join('|') + '|lineage|crdroid|evolution|test-keys|userdebug'
 
 async function scanChecks() {
@@ -690,15 +752,15 @@ async function scanChecks() {
   checks.push({ t: t2('خصائص باسم الروم', 'ROM-named properties'), d: 'resetprop',
     state: romNamed ? 'exposed' : 'clean', fix: '#hiding/rom', live: true,
     detail: romNamed || '' })
-  // 3) sepolicy / policy files (configured)
+  // 3) sepolicy / policy files (the switch, not a live read)
   checks.push({ t: t2('نصوص الروم في السياسة', 'ROM strings in policy'), d: 'sepolicy.cil / file_contexts',
-    state: isOn('config_hide_lineage_strings') ? 'hidden' : 'exposed', fix: '#hiding/rom' })
-  // 4) init .rc root lines (configured)
+    state: isOn('config_hide_lineage_strings') ? 'set' : 'exposed', fix: '#hiding/rom' })
+  // 4) init .rc root lines (the switch, not a live read)
   checks.push({ t: t2('أسطر الروت في init', 'Root lines in init'), d: 'init .rc',
-    state: isOn('config_hide_root_rc_lines') ? 'hidden' : 'exposed', fix: '#hiding/rom' })
-  // 5) /debug_ramdisk timestamp (configured, every ROM)
+    state: isOn('config_hide_root_rc_lines') ? 'set' : 'exposed', fix: '#hiding/rom' })
+  // 5) /debug_ramdisk timestamp (the switch, not a live read; every ROM, only if the path exists)
   if (dbgExists) checks.push({ t: t2('وقت /debug_ramdisk', '/debug_ramdisk time'), d: '/debug_ramdisk',
-    state: isOn('config_old_debug_ramdisk_time') ? 'hidden' : 'exposed', fix: '#hiding/paths' })
+    state: isOn('config_old_debug_ramdisk_time') ? 'set' : 'exposed', fix: '#hiding/paths' })
   // 6) framework jar (cannot hide safely)
   checks.push({ t: t2('ملف framework', 'Framework jar'), d: 'org.*.platform.jar',
     state: 'cant', note: t2('إخفاؤه يكسر التطبيقات', 'Hiding it breaks apps') })
@@ -714,9 +776,11 @@ async function renderScanPage() {
   body.innerHTML = `<p class="ns_note is-top">${rich(t('scan.note'))}</p><div class="kit-card kit-rim ns_scan"><div class="kit-loader"></div></div>`
   const checks = await scanChecks()
   if (currentRoute !== 'hiding/scan') return
-  const coverable = checks.filter((c) => c.state !== 'cant')
+  // "set" is the switch, not a live read, so it is not covered and not in the score.
+  const coverable = checks.filter((c) => c.state !== 'cant' && c.state !== 'set')
   const good = coverable.filter((c) => c.state === 'hidden' || c.state === 'clean').length
   const badge = (c) => {
+    if (c.state === 'set') return { badge: t('scan.set'), badgeTone: 'mute' }
     if (c.state === 'hidden' || c.state === 'clean') return { badge: t(c.state === 'clean' ? 'scan.clean' : 'scan.hidden'), badgeTone: 'ok' }
     if (c.state === 'cant') return { badge: t('scan.cant'), badgeTone: 'mute' }
     return { badge: t('scan.exposed'), badgeTone: 'warn' }
@@ -726,11 +790,12 @@ async function renderScanPage() {
     `<span class="ns_scan_l">${esc(t('scan.coveredn').replace('%a', '').replace('/%b', '').trim())}</span>` +
     `<button type="button" class="kit-btn kit-btn--outline" id="scan_run">${kitIcon('refresh-ccw', 16)}<span>${esc(t('scan.run'))}</span></button></div>` +
     '<div class="kit-list kit-rim">' + checks.map((c) => {
-      const tone = c.state === 'exposed' ? 'warn' : c.state === 'cant' ? 'mute' : ''
+      const tone = c.state === 'exposed' ? 'warn' : (c.state === 'cant' || c.state === 'set') ? 'mute' : ''
+      const icon = c.state === 'exposed' ? 'alert' : c.state === 'cant' ? 'cpu' : c.state === 'set' ? 'shield' : 'circle-check'
       const descHTML = `<span class="kit-mono kit-ellipsis" dir="ltr" title="${esc(c.detail || c.d)}">${esc(c.detail || c.d)}</span>` +
         (c.note ? `<span class="ns_warn" style="display: block;">${esc(c.note)}</span>` : '') +
         (c.state === 'exposed' && c.fix ? `<button type="button" class="kit-btn kit-btn--tonal ns_fix" data-href="${c.fix}">${esc(t('scan.fix'))}</button>` : '')
-      return row({ icon: c.state === 'exposed' ? 'alert' : c.state === 'cant' ? 'cpu' : 'circle-check', iconTone: tone, title: c.t, descHTML, ...badge(c) })
+      return row({ icon, iconTone: tone, title: c.t, descHTML, ...badge(c) })
     }).join('') + '</div>'
   $('scan_run').addEventListener('click', renderScanPage)
 }

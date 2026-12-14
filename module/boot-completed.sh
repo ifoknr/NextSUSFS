@@ -15,26 +15,30 @@ CUSTOM_ROM_NAMES="lineage|infinity|evolution|crdroid|mistos|axion|pixelos|rising
 
 # INFO: Boot-loop protection (Safe Mode). Reaching boot-completed means this boot
 #         succeeded. If post-fs-data had hit the attempt limit it skipped all hiding this
-#         boot; detect that here (counter still at/above the limit), write the status the
-#         WebUI reads, keep the marker so the user is warned, and stop before doing any
-#         hiding of our own. A normal boot falls through and clears the marker at the end.
+#         boot; detect that here (counter still at/above the limit), keep the marker so
+#         the WebUI can warn, and stop before doing any hiding of our own. status is
+#         "safe_mode", not "working", so sibling modules are not told hiding is working.
+#         kernel_state stays ok / old / no_kernel: that file means the kernel has SuSFS,
+#         which is still true. A normal boot falls through and clears the marker.
 SAFE_MODE_LIMIT=3
 boot_attempts=$(cat "${PERSISTENT_DIR}/boot_attempts" 2>/dev/null)
 case "${boot_attempts}" in '' | *[!0-9]*) boot_attempts=0 ;; esac
+# INFO: Version and kernel release are shared by Safe Mode and a normal boot, so they
+#         are read once here. Variant and feature count are not: Safe Mode must not make
+#         those extra calls. A normal boot reuses the version at the end instead of
+#         calling show version again.
+susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
+kernel_version=$(cat /proc/version | awk '{print $3}' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')
 if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	echo 0 > "${PERSISTENT_DIR}/boot_attempts"
 	update_config_date
-	susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
-	kernel_version=$(cat /proc/version | awk '{print $3}' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')
 	${KSU_BIN} module config set override.description "[Status: Safe Mode ⚠️ hiding skipped | Kernel: ${kernel_version} | SuSFS: ${susfs_version:-none}] NextSUSFS" 2>/dev/null
+	echo "safe_mode" > "${PERSISTENT_DIR}/status"
 	if [[ "${susfs_version}" == "v2"* ]]; then
-		echo "working" > "${PERSISTENT_DIR}/status"
 		echo "ok" > "${PERSISTENT_DIR}/kernel_state"
 	elif [[ "${susfs_version}" == "v1"* ]]; then
-		echo "old" > "${PERSISTENT_DIR}/status"
 		echo "old" > "${PERSISTENT_DIR}/kernel_state"
 	else
-		echo "no_kernel" > "${PERSISTENT_DIR}/status"
 		echo "no_kernel" > "${PERSISTENT_DIR}/kernel_state"
 	fi
 	exit 0
@@ -49,9 +53,7 @@ rm -f "${PERSISTENT_DIR}/safe_mode"
 # Update Description
 susfs_total_features=10
 susfs_variant=$(${SUSFS_BIN} show variant 2>/dev/null)
-susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
 susfs_features_number=$(${SUSFS_BIN} show enabled_features 2>/dev/null | wc -l)
-kernel_version=$(cat /proc/version | awk '{print $3}' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')
 if [[ "${susfs_version}" == "v2"* ]]; then
 	status="Active ✅"
 elif [[ "${susfs_version}" == "v1"* ]]; then
@@ -640,11 +642,12 @@ fi
 #         NextSUSFS by name and whether it is actually working in this kernel.
 #         kernel_state (read by the WebUI) is refreshed too: it was only written at install,
 #         so flashing a SuSFS kernel later kept showing "no SuSFS".
-susfs_ver=$(${SUSFS_BIN} show version 2>/dev/null)
-if [[ "${susfs_ver}" == "v2"* ]]; then
+#         susfs_version was read once above. Safe Mode already exited, so this still
+#         writes working / old / no_kernel.
+if [[ "${susfs_version}" == "v2"* ]]; then
 	echo "working" > "${PERSISTENT_DIR}/status"
 	echo "ok" > "${PERSISTENT_DIR}/kernel_state"
-elif [[ "${susfs_ver}" == "v1"* ]]; then
+elif [[ "${susfs_version}" == "v1"* ]]; then
 	echo "old" > "${PERSISTENT_DIR}/status"
 	echo "old" > "${PERSISTENT_DIR}/kernel_state"
 else

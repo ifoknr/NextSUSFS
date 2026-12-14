@@ -13,7 +13,6 @@ if [[ ! -x "${SUSFS_BIN}" && -f "${PERSISTENT_DIR}/susfs" ]]; then
 	ln -sf "${DEST_BIN_DIR}/susfs" "${DEST_BIN_DIR}/sus"       # For development
 	ln -sf "${DEST_BIN_DIR}/susfs" "${DEST_BIN_DIR}/ksu_susfs" # For compatibility
 fi
-SUSFS_VARIANT=$(${SUSFS_BIN} show variant 2>/dev/null)
 
 # Load utils
 [[ -e "${MODDIR}/utils.sh" ]] && source "${MODDIR}/utils.sh"
@@ -48,10 +47,15 @@ if [[ "${boot_attempts}" -ge "${SAFE_MODE_LIMIT}" ]]; then
 	exit 0
 fi
 
+# INFO: Read once, and only after Safe Mode has exited. A hanging query here must not run
+#         on the boot that skipped hiding. The empty version means there is no SuSFS.
+SUSFS_VARIANT=$(${SUSFS_BIN} show variant 2>/dev/null)
+susfs_version=$(${SUSFS_BIN} show version 2>/dev/null)
+
 # INFO: A kernel without SuSFS answers no version. Every SuSFS call below would then fail one
 #         by one in this blocking stage, so point SUSFS_BIN at "false": they return at once
 #         and log nothing. The property steps (resetprop) still run.
-if [[ -z "$(${SUSFS_BIN} show version 2>/dev/null)" ]]; then
+if [[ -z "${susfs_version}" ]]; then
 	SUSFS_BIN=false
 	echo "post-fs-data.sh ⚠️ No SuSFS in this kernel: SuSFS steps skipped" >> "${PERSISTENT_DIR}/log.txt"
 fi
